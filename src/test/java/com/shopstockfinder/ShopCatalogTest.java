@@ -73,10 +73,10 @@ public class ShopCatalogTest
 	public void sightingsAreEstimatedAndRankedByLikelyStock()
 	{
 		List<StockRow> rows = StockRow.from(Arrays.asList(
-			new StockClient.Sighting(BLOOD_RUNE, 301, 1, PRIF, 12, 2400),
-			new StockClient.Sighting(BLOOD_RUNE, 302, 1, PRIF, 200, 60),
-			new StockClient.Sighting(BLOOD_RUNE, 303, 1, null, 9, 60),
-			new StockClient.Sighting(BLOOD_RUNE, 304, 1, PRIF, 250, 99999)), BLOOD_RUNE, catalog, 6 * 3600, TestConfig.TUNING);
+			new StockClient.Sighting(BLOOD_RUNE, 301, PRIF, 12, 2400),
+			new StockClient.Sighting(BLOOD_RUNE, 302, PRIF, 200, 60),
+			new StockClient.Sighting(BLOOD_RUNE, 303, null, 9, 60),
+			new StockClient.Sighting(BLOOD_RUNE, 304, PRIF, 250, 99999)), BLOOD_RUNE, catalog, 6 * 3600, TestConfig.TUNING);
 		rows.sort(SortOrder.BEST.comparator());
 		assertEquals(Arrays.asList(302, 301, 303), rows.stream().map(StockRow::getWorld).collect(Collectors.toList()));
 		assertEquals(145, rows.get(1).getBestCase());

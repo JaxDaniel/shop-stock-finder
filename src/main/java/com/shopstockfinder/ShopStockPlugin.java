@@ -506,7 +506,12 @@ public class ShopStockPlugin extends Plugin
 		ShopReport report = new ShopReport(world, capture.getShopId(), windowTitle, group, stock);
 		log.debug("Reporting shop {} '{}' as {} on world {}: {}", report.getShopId(), report.getTitle(),
 			shop == null ? "unknown" : shop.getName(), world, stock);
-		stockClient.submit(config.serverUrl(), report, shop == null ? null : shop.getName(),
+		if (shop == null)
+		{
+			// the server only keeps shops that others can find
+			return;
+		}
+		stockClient.submit(config.serverUrl(), report, shop.getName(),
 			() -> SwingUtilities.invokeLater(target::refresh));
 	}
 }

@@ -35,7 +35,6 @@ class StockClient
 	{
 		int item;
 		int world;
-		int shop;
 		String name;
 		int qty;
 		int ageSeconds;
@@ -56,7 +55,7 @@ class StockClient
 		this.gson = gson;
 	}
 
-	void submit(String server, ShopReport report, @Nullable String shopName, Runnable onSaved)
+	void submit(String server, ShopReport report, String shopName, Runnable onSaved)
 	{
 		HttpUrl url = endpoint(server, "reports");
 		if (url == null)
@@ -67,7 +66,6 @@ class StockClient
 		report.getStock().forEach((id, qty) -> items.add(new int[]{id, qty}));
 		Map<String, Object> body = new HashMap<>();
 		body.put("world", report.getWorld());
-		body.put("shop", report.getShopId());
 		body.put("group", report.getGroup().getKey());
 		body.put("name", shopName);
 		body.put("items", items);
