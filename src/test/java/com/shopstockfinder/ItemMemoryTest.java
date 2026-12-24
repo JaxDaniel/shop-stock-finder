@@ -18,6 +18,7 @@ public class ItemMemoryTest
 	private static final ShopCatalog.Item DEATH = new ShopCatalog.Item(560, "Death rune");
 	private final MapStore shared = new MapStore();
 	private MapStore account = new MapStore();
+	private ShopStockConfig config = new TestConfig();
 
 	private static class MapStore implements ItemMemory.Store
 	{
@@ -38,7 +39,7 @@ public class ItemMemoryTest
 
 	private ItemMemory open()
 	{
-		return new ItemMemory(new Gson(), shared, account);
+		return new ItemMemory(new Gson(), shared, account, config);
 	}
 
 	private static Purchase buy(int quantity, int world, long time)
@@ -89,7 +90,7 @@ public class ItemMemoryTest
 		assertEquals(100, memory.lastPurchase(565).getQuantity());
 		memory.bought(buy(10, 330, 120_000));
 		assertEquals("another world starts over", 10, memory.lastPurchase(565).getQuantity());
-		memory.bought(buy(5, 330, 120_000 + ItemMemory.SAME_TRIP_MILLIS + 1));
+		memory.bought(buy(5, 330, 120_000 + config.sameTripMinutes() * 60_000L + 1));
 		assertEquals("so does a later trip", 5, memory.lastPurchase(565).getQuantity());
 		assertEquals(1, memory.getPurchases().size());
 	}
@@ -112,7 +113,7 @@ public class ItemMemoryTest
 			{
 				current[0].set(key, value);
 			}
-		});
+		}, config);
 		memory.bought(buy(50, 512, 0));
 		current[0] = other;
 		memory.loadAccount();
@@ -132,9 +133,47 @@ public class ItemMemoryTest
 		{
 			memory.toggleListed(new ShopCatalog.Item(i, "Item " + i));
 		}
-		assertEquals(ItemMemory.MAX_LISTED, memory.getShoppingList().size());
+		assertEquals(config.maxListed(), memory.getShoppingList().size());
 		memory.clearShoppingList();
 		assertTrue(open().getShoppingList().isEmpty());
+	}
+
+	@Test
+	public void loweringTheLimitsHidesHistoryButKeepsTheShoppingList()
+	{
+		ItemMemory memory = open();
+		for (int i = 0; i < 5; i++)
+		{
+			memory.toggleListed(new ShopCatalog.Item(i, "Item " + i));
+			memory.searched(new ShopCatalog.Item(i, "Item " + i));
+		}
+		memory.bought(buy(50, 512, 1000));
+		config = new TestConfig()
+		{
+			@Override
+			public int maxListed()
+			{
+				return 2;
+			}
+
+			@Override
+			public int maxRecent()
+			{
+				return 3;
+			}
+
+			@Override
+			public int maxPurchases()
+			{
+				return 0;
+			}
+		};
+		ItemMemory smaller = open();
+		assertEquals(5, smaller.getShoppingList().size());
+		smaller.toggleListed(BLOOD);
+		assertEquals("a full list takes no more", 5, smaller.getShoppingList().size());
+		assertEquals(3, smaller.getRecent().size());
+		assertTrue(smaller.getPurchases().isEmpty());
 	}
 
 	@Test

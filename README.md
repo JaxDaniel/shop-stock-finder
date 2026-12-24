@@ -11,11 +11,12 @@ suggested at the top. Prices are per item at that stock level, since shops charg
 
 Sort worlds by best bet, most seen or newest, and filter by place, minimum stock, and PvP or high risk worlds. Worlds that
 need a higher total level than yours are always hidden. "Best bet" is the stock seen plus half of what could have
-restocked since, counted half as much for every two hours of age.
+restocked since, counted half as much for every two hours of age. Those numbers, and how much the panel lists, can be
+changed in the plugin's settings.
 
 To buy several things on one trip, click the plus beside each item, then open the shopping list. Places, and the worlds
 inside them, are ranked by how much of the whole list they have. Each item counts equally: its stock is compared with the
-biggest usual stock any shop has of it, with diminishing returns, so some of everything beats a lot of one thing. The list holds up to 12 items.
+biggest usual stock any shop has of it, with diminishing returns, so some of everything beats a lot of one thing. The list holds up to 12 items, or 20 if you raise the setting.
 
 Before you search, the panel lists your favorites (click a star to add one), the items you last bought from shops, and your
 recent searches. These stay in your RuneLite settings and are never sent to the stock server.

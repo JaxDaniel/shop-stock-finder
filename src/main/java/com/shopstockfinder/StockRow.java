@@ -14,27 +14,21 @@ class StockRow
 	int seen;
 	int bestCase;
 	int ageSeconds;
+	Tuning tuning;
 
-	private static final double HALF_LIFE_SECONDS = 2 * 60 * 60;
-
-	/** Middle ground between what was seen and the best case, since somebody may have bought some since. */
+	/** What was seen plus part of what could have restocked, since somebody may have bought some since. */
 	int likely()
 	{
-		return bestCase > seen ? seen + (bestCase - seen) / 2 : bestCase;
+		return bestCase > seen ? seen + (int) ((long) (bestCase - seen) * tuning.getRestockPercent() / 100) : bestCase;
 	}
 
-	/** Likely stock, trusted less the older the sighting is: half as much after two hours. */
+	/** Likely stock, trusted less the older the sighting is. */
 	double score()
 	{
-		return likely() * trust(ageSeconds);
+		return likely() * tuning.trust(ageSeconds);
 	}
 
-	static double trust(int ageSeconds)
-	{
-		return Math.pow(0.5, ageSeconds / HALF_LIFE_SECONDS);
-	}
-
-	static List<StockRow> from(List<StockClient.Sighting> sightings, int itemId, ShopCatalog catalog, int maxAgeSeconds)
+	static List<StockRow> from(List<StockClient.Sighting> sightings, int itemId, ShopCatalog catalog, int maxAgeSeconds, Tuning tuning)
 	{
 		List<StockRow> rows = new ArrayList<>();
 		for (StockClient.Sighting s : sightings)
@@ -49,7 +43,7 @@ class StockRow
 				? s.getQty()
 				: StockEstimate.bestCase(s.getQty(), supply.getBaseStock(), supply.getRestockTicks(), s.getAgeSeconds());
 			rows.add(new StockRow(s.getWorld(), shop == null ? "Unlisted shop" : shop.getName(),
-				shop == null ? "" : shop.getLocation(), s.getQty(), bestCase, s.getAgeSeconds()));
+				shop == null ? "" : shop.getLocation(), s.getQty(), bestCase, s.getAgeSeconds(), tuning));
 		}
 		return rows;
 	}

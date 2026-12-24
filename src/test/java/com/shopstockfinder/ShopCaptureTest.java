@@ -18,7 +18,7 @@ public class ShopCaptureTest
 	{
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.opened(10);
-		assertTrue(capture.tick(10, STOCK.keySet()));
+		assertTrue(capture.tick(10, STOCK.keySet(), 17));
 		assertEquals(PRIF, capture.getShopId());
 		assertEquals(STOCK, capture.getStock());
 	}
@@ -27,9 +27,9 @@ public class ShopCaptureTest
 	public void stockArrivingAfterTheWindowIsUsed()
 	{
 		capture.opened(10);
-		assertFalse(capture.tick(10, Collections.emptySet()));
+		assertFalse(capture.tick(10, Collections.emptySet(), 17));
 		capture.containerChanged(PRIF, STOCK, 11);
-		assertTrue(capture.tick(11, STOCK.keySet()));
+		assertTrue(capture.tick(11, STOCK.keySet(), 17));
 	}
 
 	@Test
@@ -38,7 +38,7 @@ public class ShopCaptureTest
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.containerChanged(516, Map.of(995, 5), 10);
 		capture.opened(10);
-		assertTrue(capture.tick(10, STOCK.keySet()));
+		assertTrue(capture.tick(10, STOCK.keySet(), 17));
 		assertEquals(PRIF, capture.getShopId());
 	}
 
@@ -48,8 +48,8 @@ public class ShopCaptureTest
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.containerChanged(516, Map.of(995, 5), 10);
 		capture.opened(10);
-		assertFalse(capture.tick(10, Collections.emptySet()));
-		assertFalse(capture.tick(13, Collections.emptySet()));
+		assertFalse(capture.tick(10, Collections.emptySet(), 17));
+		assertFalse(capture.tick(13, Collections.emptySet(), 17));
 	}
 
 	@Test
@@ -57,8 +57,8 @@ public class ShopCaptureTest
 	{
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.opened(10);
-		assertFalse(capture.tick(10, Collections.emptySet()));
-		assertTrue(capture.tick(12, Collections.emptySet()));
+		assertFalse(capture.tick(10, Collections.emptySet(), 17));
+		assertTrue(capture.tick(12, Collections.emptySet(), 17));
 	}
 
 	@Test
@@ -66,7 +66,7 @@ public class ShopCaptureTest
 	{
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.opened(20);
-		assertFalse(capture.tick(20, STOCK.keySet()));
+		assertFalse(capture.tick(20, STOCK.keySet(), 17));
 	}
 
 	@Test
@@ -74,15 +74,15 @@ public class ShopCaptureTest
 	{
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.opened(10);
-		assertTrue(capture.tick(10, STOCK.keySet()));
+		assertTrue(capture.tick(10, STOCK.keySet(), 17));
 		capture.markReported(10);
-		assertFalse(capture.tick(30, STOCK.keySet()));
+		assertFalse(capture.tick(30, STOCK.keySet(), 17));
 
 		capture.containerChanged(PRIF, Map.of(565, 0, 560, 250), 31);
-		assertTrue(capture.tick(31, STOCK.keySet()));
+		assertTrue(capture.tick(31, STOCK.keySet(), 17));
 		capture.markReported(31);
 		capture.containerChanged(PRIF, Map.of(565, 0, 560, 0), 32);
-		assertFalse(capture.tick(32, STOCK.keySet()));
+		assertFalse(capture.tick(32, STOCK.keySet(), 17));
 		assertTrue(capture.hasUnreported());
 		assertEquals(0, (int) capture.getStock().get(560));
 	}
@@ -92,13 +92,13 @@ public class ShopCaptureTest
 	{
 		capture.containerChanged(PRIF, STOCK, 10);
 		capture.opened(10);
-		capture.tick(10, STOCK.keySet());
+		capture.tick(10, STOCK.keySet(), 17);
 		capture.markReported(10);
 		capture.closed();
 		assertFalse(capture.hasUnreported());
 		capture.containerChanged(5, Map.of(556, 1000), 12);
 		capture.opened(12);
-		assertTrue(capture.tick(12, Collections.singleton(556)));
+		assertTrue(capture.tick(12, Collections.singleton(556), 17));
 		assertEquals(5, capture.getShopId());
 	}
 }

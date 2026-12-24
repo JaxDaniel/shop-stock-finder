@@ -12,12 +12,12 @@ import org.junit.Test;
 
 public class ResultFilterTest
 {
-	private static final StockRow FRESH = new StockRow(301, "Prif", "", 200, 200, 60);
-	private static final StockRow OLD_FULL = new StockRow(302, "Prif", "", 250, 250, 4 * 3600);
-	private static final StockRow EMPTY = new StockRow(303, "Lunar", "", 0, 0, 10);
-	private static final StockRow RESTOCKING = new StockRow(304, "Lunar", "", 0, 100, 1800);
-	private static final StockRow PVP = new StockRow(305, "Prif", "", 240, 240, 30);
-	private static final StockRow TOTAL = new StockRow(306, "Prif", "", 245, 245, 30);
+	private static final StockRow FRESH = new StockRow(301, "Prif", "", 200, 200, 60, TestConfig.TUNING);
+	private static final StockRow OLD_FULL = new StockRow(302, "Prif", "", 250, 250, 4 * 3600, TestConfig.TUNING);
+	private static final StockRow EMPTY = new StockRow(303, "Lunar", "", 0, 0, 10, TestConfig.TUNING);
+	private static final StockRow RESTOCKING = new StockRow(304, "Lunar", "", 0, 100, 1800, TestConfig.TUNING);
+	private static final StockRow PVP = new StockRow(305, "Prif", "", 240, 240, 30, TestConfig.TUNING);
+	private static final StockRow TOTAL = new StockRow(306, "Prif", "", 245, 245, 30, TestConfig.TUNING);
 
 	private static List<Integer> worlds(SortOrder order, String shop, int minimum, boolean hideDangerous, int total)
 	{

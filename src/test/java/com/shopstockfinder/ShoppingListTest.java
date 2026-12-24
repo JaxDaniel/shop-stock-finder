@@ -35,12 +35,12 @@ public class ShoppingListTest
 	private ShoppingList list(boolean avoidWilderness, Integer... ids)
 	{
 		return new ShoppingList(Arrays.stream(ids).map(id -> new ShopCatalog.Item(id, "Item " + id)).collect(Collectors.toList()),
-			catalog, avoidWilderness);
+			catalog, avoidWilderness, TestConfig.TUNING);
 	}
 
 	private void saw(int world, String shop, int item, int stock, int age)
 	{
-		rows.merge(item, Collections.singletonList(new StockRow(world, shop, catalog.byName(shop).getLocation(), stock, stock, age)),
+		rows.merge(item, Collections.singletonList(new StockRow(world, shop, catalog.byName(shop).getLocation(), stock, stock, age, TestConfig.TUNING)),
 			(a, b) -> java.util.stream.Stream.concat(a.stream(), b.stream()).collect(Collectors.toList()));
 	}
 

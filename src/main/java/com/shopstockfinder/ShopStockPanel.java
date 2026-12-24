@@ -47,11 +47,6 @@ import okhttp3.Call;
 /** Search box, then saved items; or for a chosen item or the shopping list, the shops that sell it and their worlds. Swing thread only. */
 class ShopStockPanel extends PluginPanel
 {
-	private static final int MAX_MATCHES = 12;
-	private static final int MAX_ROWS = 50;
-	/** Worlds shown per shop until the player asks for more. */
-	private static final int WORLDS_PER_SHOP = 5;
-
 	/** A line in the shop filter, location first. */
 	@Value
 	private static class ShopChoice
@@ -295,6 +290,12 @@ class ShopStockPanel extends PluginPanel
 		return listOpen ? memory.getShoppingList() : Collections.singletonList(selected);
 	}
 
+	/** Redraws after a change on the settings page. */
+	void settingsChanged()
+	{
+		memoryChanged();
+	}
+
 	void shutDown()
 	{
 		SwingUtilities.invokeLater(this::cancelPending);
@@ -441,10 +442,10 @@ class ShopStockPanel extends PluginPanel
 	private JPanel marks(ShopCatalog.Item item)
 	{
 		boolean listed = memory.isListed(item.getId());
-		boolean full = !listed && memory.getShoppingList().size() >= ItemMemory.MAX_LISTED;
+		boolean full = !listed && memory.getShoppingList().size() >= memory.maxListed();
 		JLabel add = new JLabel(new ListIcon(listed));
 		add.setToolTipText(listed ? "Remove from shopping list"
-			: full ? "The shopping list is full (" + ItemMemory.MAX_LISTED + " items)" : "Add to shopping list");
+			: full ? "The shopping list is full (" + memory.maxListed() + " items)" : "Add to shopping list");
 		add.addMouseListener(new MouseAdapter()
 		{
 			@Override
@@ -497,7 +498,7 @@ class ShopStockPanel extends PluginPanel
 
 	private void showMatches()
 	{
-		List<ShopCatalog.Item> found = catalog.search(search.getText(), MAX_MATCHES);
+		List<ShopCatalog.Item> found = catalog.search(search.getText(), config.maxMatches());
 		if (!found.isEmpty() && (found.size() == 1 || found.get(0).getName().equalsIgnoreCase(search.getText().trim())))
 		{
 			open(found.get(0));
@@ -575,7 +576,8 @@ class ShopStockPanel extends PluginPanel
 			sightings -> ifCurrent.accept(() ->
 			{
 				Map<Integer, List<StockRow>> result = new HashMap<>();
-				ids.forEach(item -> result.put(item, StockRow.from(sightings, item, catalog, config.maxAge() * 3600)));
+				Tuning tuning = Tuning.of(config);
+				ids.forEach(item -> result.put(item, StockRow.from(sightings, item, catalog, config.maxAge() * 3600, tuning)));
 				boolean none = result.values().stream().allMatch(List::isEmpty);
 				show(result, none ? "Nobody has reported this on any world recently." : null);
 			}),
@@ -672,6 +674,7 @@ class ShopStockPanel extends PluginPanel
 		}
 		addFilters();
 
+		Tuning tuning = Tuning.of(config);
 		String onlyShop = onlyShop();
 		List<StockRow> all = found == null ? Collections.emptyList() : found.getOrDefault(selected.getId(), Collections.emptyList());
 		List<StockRow> shown = filter(onlyShop, (Integer) minimumBox.getValue()).apply(all, this::worldInfo);
@@ -680,12 +683,12 @@ class ShopStockPanel extends PluginPanel
 		List<ShopCatalog.Supply> suppliers = catalog.suppliers(selected.getId());
 		if (found != null && onlyShop == null)
 		{
-			addSuggestion(ShopGroup.suggest(ShopGroup.of(shown, recorded, suppliers, visitedShop), dangerousBox.isSelected()));
+			addSuggestion(ShopGroup.suggest(ShopGroup.of(shown, recorded, suppliers, visitedShop, tuning), dangerousBox.isSelected(), tuning));
 		}
 		if (viewBox.getSelectedItem() == ViewMode.BY_WORLD)
 		{
 			results.add(heading("All worlds (" + stockLabel() + ")"));
-			for (StockRow row : shown.subList(0, Math.min(MAX_ROWS, shown.size())))
+			for (StockRow row : shown.subList(0, Math.min(config.maxWorlds(), shown.size())))
 			{
 				addWorld(row, true);
 			}
@@ -693,7 +696,7 @@ class ShopStockPanel extends PluginPanel
 		else
 		{
 			results.add(heading("Places (" + stockLabel() + ")"));
-			for (ShopGroup shop : ShopGroup.of(shown, recorded, suppliers, visitedShop))
+			for (ShopGroup shop : ShopGroup.of(shown, recorded, suppliers, visitedShop, tuning))
 			{
 				if (onlyShop == null || onlyShop.equals(shop.getShopName()))
 				{
@@ -723,7 +726,7 @@ class ShopStockPanel extends PluginPanel
 		addFilters();
 
 		String onlyShop = onlyShop();
-		ShoppingList list = new ShoppingList(items, catalog, dangerousBox.isSelected());
+		ShoppingList list = new ShoppingList(items, catalog, dangerousBox.isSelected(), Tuning.of(config));
 		Map<Integer, List<StockRow>> usable = new HashMap<>();
 		if (found != null)
 		{
@@ -740,7 +743,7 @@ class ShopStockPanel extends PluginPanel
 		if (viewBox.getSelectedItem() == ViewMode.BY_WORLD)
 		{
 			results.add(heading("All worlds (" + stockLabel() + ")"));
-			worlds.stream().filter(w -> onlyShop == null || onlyShop.equals(w.getShopName())).limit(MAX_ROWS).forEach(w ->
+			worlds.stream().filter(w -> onlyShop == null || onlyShop.equals(w.getShopName())).limit(config.maxWorlds()).forEach(w ->
 			{
 				results.add(listWorldRow(w, items, true));
 				results.add(Box.createVerticalStrut(4));
@@ -921,7 +924,7 @@ class ShopStockPanel extends PluginPanel
 
 	private void addSuggestionHint()
 	{
-		results.add(note("Once a shop has been seen on " + ShopGroup.ENOUGH_WORLDS + " worlds, the best one is suggested here."));
+		results.add(note("Once a shop has been seen on " + config.worldsToSuggest() + (config.worldsToSuggest() == 1 ? " world" : " worlds") + ", the best one is suggested here."));
 		results.add(Box.createVerticalStrut(8));
 	}
 
@@ -1002,7 +1005,7 @@ class ShopStockPanel extends PluginPanel
 	private <T> void addWorldRows(String shopName, List<T> worlds, boolean showAll, Consumer<T> add)
 	{
 		boolean expanded = showAll || expandedShops.contains(shopName);
-		int limit = Math.min(worlds.size(), expanded ? MAX_ROWS : WORLDS_PER_SHOP);
+		int limit = Math.min(worlds.size(), expanded ? config.maxWorlds() : config.worldsPerShop());
 		worlds.subList(0, limit).forEach(add);
 		if (!expanded && worlds.size() > limit)
 		{

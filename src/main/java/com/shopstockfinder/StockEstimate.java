@@ -27,6 +27,12 @@ final class StockEstimate
 			: (int) Math.max(base, seen - moved);
 	}
 
+	/** Game ticks that cover at least this many seconds. */
+	static int ticks(int seconds)
+	{
+		return (seconds * 1000 + TICK_MILLIS - 1) / TICK_MILLIS;
+	}
+
 	static String age(int seconds)
 	{
 		if (seconds < 60)

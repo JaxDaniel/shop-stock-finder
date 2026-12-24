@@ -31,6 +31,8 @@ class ShoppingList
 		Map<Integer, StockRow> stock;
 		/** Sum of the item scores. */
 		double share;
+		/** The share, trusted less the older the sighting is. */
+		double score;
 		int ageSeconds;
 
 		int likely(int itemId)
@@ -44,14 +46,9 @@ class ShoppingList
 			return (int) stock.values().stream().filter(r -> r.likely() > 0).count();
 		}
 
-		private double score()
-		{
-			return share * StockRow.trust(ageSeconds);
-		}
-
 		private static Comparator<World> comparator(SortOrder order)
 		{
-			Comparator<World> best = Comparator.comparingDouble(World::score).reversed()
+			Comparator<World> best = Comparator.comparingDouble(World::getScore).reversed()
 				.thenComparingInt(World::getAgeSeconds).thenComparingInt(World::getWorld);
 			switch (order)
 			{
@@ -83,11 +80,6 @@ class ShoppingList
 			return worlds.stream().mapToDouble(World::getShare).average().orElse(0);
 		}
 
-		boolean hasEnoughWorlds()
-		{
-			return worlds.size() >= ShopGroup.ENOUGH_WORLDS;
-		}
-
 		/** Average likely stock of an item across recorded worlds, counting those that have none. */
 		int average(int itemId)
 		{
@@ -108,10 +100,12 @@ class ShoppingList
 	private final Map<Integer, List<ShopCatalog.Supply>> suppliers = new LinkedHashMap<>();
 	private final Map<Integer, Integer> fullStock = new HashMap<>();
 	private final boolean avoidWilderness;
+	private final Tuning tuning;
 
 	/** @param avoidWilderness never suggest shops there, nor compare other shops with their stock */
-	ShoppingList(Collection<ShopCatalog.Item> items, ShopCatalog catalog, boolean avoidWilderness)
+	ShoppingList(Collection<ShopCatalog.Item> items, ShopCatalog catalog, boolean avoidWilderness, Tuning tuning)
 	{
+		this.tuning = tuning;
 		this.avoidWilderness = avoidWilderness;
 		for (ShopCatalog.Item item : items)
 		{
@@ -122,6 +116,11 @@ class ShoppingList
 			fullStock.put(item.getId(), (safe.isEmpty() ? all : safe).stream()
 				.mapToInt(ShopCatalog.Supply::getBaseStock).max().orElse(0));
 		}
+	}
+
+	private boolean hasEnoughWorlds(Place place)
+	{
+		return place.worlds.size() >= tuning.getWorldsToSuggest();
 	}
 
 	private static boolean isWilderness(String location)
@@ -154,9 +153,9 @@ class ShoppingList
 		for (Map<Integer, StockRow> stock : byPlace.values())
 		{
 			StockRow any = stock.values().iterator().next();
-			result.add(new World(any.getWorld(), any.getShopName(), any.getLocation(), stock,
-				total(stock, StockRow::likely),
-				stock.values().stream().mapToInt(StockRow::getAgeSeconds).max().orElse(0)));
+			int age = stock.values().stream().mapToInt(StockRow::getAgeSeconds).max().orElse(0);
+			double share = total(stock, StockRow::likely);
+			result.add(new World(any.getWorld(), any.getShopName(), any.getLocation(), stock, share, share * tuning.trust(age), age));
 		}
 		result.sort(World.comparator(order));
 		return result;
@@ -191,7 +190,7 @@ class ShoppingList
 				worlds.stream().filter(w -> w.getShopName().equals(shop)).collect(Collectors.toList())));
 		});
 		result.sort(Comparator.comparing((Place p) -> !p.shopName.equals(current))
-			.thenComparing(p -> !p.hasEnoughWorlds())
+			.thenComparing(p -> !hasEnoughWorlds(p))
 			.thenComparing(Comparator.comparingDouble(Place::averageShare).reversed())
 			.thenComparing(Comparator.comparingDouble(Place::getUsualShare).reversed()));
 		return result;
@@ -202,7 +201,7 @@ class ShoppingList
 	Place suggest(List<Place> places)
 	{
 		return places.stream()
-			.filter(p -> p.hasEnoughWorlds() && p.averageShare() > 0)
+			.filter(p -> hasEnoughWorlds(p) && p.averageShare() > 0)
 			.filter(p -> !avoidWilderness || !isWilderness(p.location))
 			.max(Comparator.comparingDouble(Place::averageShare))
 			.orElse(null);

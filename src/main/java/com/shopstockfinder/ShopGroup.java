@@ -21,9 +21,6 @@ class ShopGroup
 	/** Every usable world with a recent sighting, including those hidden by the minimum stock filter. */
 	List<StockRow> recorded;
 
-	/** Fewer worlds than this say too little about a shop to recommend it. */
-	static final int ENOUGH_WORLDS = 3;
-
 	/** Average likely stock across the recorded worlds, or 0 when there are none. */
 	int average()
 	{
@@ -39,17 +36,17 @@ class ShopGroup
 			.average().orElse(-1));
 	}
 
-	boolean hasEnoughWorlds()
+	private boolean hasEnoughWorlds(Tuning tuning)
 	{
-		return recorded.size() >= ENOUGH_WORLDS;
+		return recorded.size() >= tuning.getWorldsToSuggest();
 	}
 
 	/** The shop with the highest average stock among those seen on enough worlds, or null. */
 	@Nullable
-	static ShopGroup suggest(List<ShopGroup> groups, boolean avoidWilderness)
+	static ShopGroup suggest(List<ShopGroup> groups, boolean avoidWilderness, Tuning tuning)
 	{
 		return groups.stream()
-			.filter(g -> g.supply != null && g.hasEnoughWorlds() && g.average() > 0)
+			.filter(g -> g.supply != null && g.hasEnoughWorlds(tuning) && g.average() > 0)
 			.filter(g -> !avoidWilderness || !g.location.contains("Wilderness"))
 			.max(Comparator.comparingInt(ShopGroup::average))
 			.orElse(null);
@@ -62,7 +59,8 @@ class ShopGroup
 	 * @param suppliers shops that normally sell the item, included even without sightings
 	 * @param current the shop the player last opened, listed first so that they can stay where they are
 	 */
-	static List<ShopGroup> of(List<StockRow> rows, List<StockRow> recorded, List<ShopCatalog.Supply> suppliers, @Nullable String current)
+	static List<ShopGroup> of(List<StockRow> rows, List<StockRow> recorded, List<ShopCatalog.Supply> suppliers,
+		@Nullable String current, Tuning tuning)
 	{
 		Map<String, ShopGroup> groups = new LinkedHashMap<>();
 		for (ShopCatalog.Supply supply : suppliers)
@@ -81,7 +79,7 @@ class ShopGroup
 		List<ShopGroup> result = new ArrayList<>(groups.values());
 		// stable, so shops nobody has reported stay ordered by usual stock
 		result.sort(Comparator.comparing((ShopGroup g) -> !g.shopName.equals(current))
-			.thenComparing(g -> !g.hasEnoughWorlds())
+			.thenComparing(g -> !g.hasEnoughWorlds(tuning))
 			.thenComparing(Comparator.comparingInt(ShopGroup::average).reversed()));
 		return result;
 	}

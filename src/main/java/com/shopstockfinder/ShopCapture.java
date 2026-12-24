@@ -12,7 +12,6 @@ import java.util.Set;
 class ShopCapture
 {
 	static final int MATCH_WINDOW = 2;
-	static final int UPDATE_INTERVAL = 17; // about ten seconds
 	private static final int NONE = -1;
 
 	private static class Seen
@@ -61,8 +60,12 @@ class ShopCapture
 		recent.values().removeIf(s -> tick - s.tick > MATCH_WINDOW);
 	}
 
-	/** Call once per tick. Returns true when the current stock should be reported. */
-	boolean tick(int tick, Set<Integer> shownItems)
+	/**
+	 * Call once per tick. Returns true when the current stock should be reported.
+	 *
+	 * @param updateTicks shortest time between reports while the shop stays open
+	 */
+	boolean tick(int tick, Set<Integer> shownItems, int updateTicks)
 	{
 		if (!open)
 		{
@@ -76,7 +79,7 @@ class ShopCapture
 		{
 			return false;
 		}
-		return reported == null || tick - reportedTick >= UPDATE_INTERVAL;
+		return reported == null || tick - reportedTick >= updateTicks;
 	}
 
 	private void identify(int tick, Set<Integer> shownItems)

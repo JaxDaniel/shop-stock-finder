@@ -14,9 +14,9 @@ public class ShopGroupTest
 {
 	private static final String PRIF = "Amlodd's Magical Supplies";
 	private static final String LUNAR = "Baba Yaga's Magic Shop.";
-	private static final StockRow PRIF_1 = new StockRow(301, PRIF, "Prifddinas", 120, 120, 60);
-	private static final StockRow PRIF_2 = new StockRow(302, PRIF, "Prifddinas", 150, 150, 60);
-	private static final StockRow LUNAR_1 = new StockRow(303, LUNAR, "Lunar Isle", 250, 250, 60);
+	private static final StockRow PRIF_1 = new StockRow(301, PRIF, "Prifddinas", 120, 120, 60, TestConfig.TUNING);
+	private static final StockRow PRIF_2 = new StockRow(302, PRIF, "Prifddinas", 150, 150, 60, TestConfig.TUNING);
+	private static final StockRow LUNAR_1 = new StockRow(303, LUNAR, "Lunar Isle", 250, 250, 60, TestConfig.TUNING);
 	private List<ShopCatalog.Supply> suppliers;
 
 	@Before
@@ -27,17 +27,17 @@ public class ShopGroupTest
 
 	private List<String> names(String current, StockRow... rows)
 	{
-		return ShopGroup.of(Arrays.asList(rows), Arrays.asList(rows), suppliers, current).stream().map(ShopGroup::getShopName).collect(Collectors.toList());
+		return ShopGroup.of(Arrays.asList(rows), Arrays.asList(rows), suppliers, current, TestConfig.TUNING).stream().map(ShopGroup::getShopName).collect(Collectors.toList());
 	}
 
 	private static StockRow row(int world, String shop, String location, int stock)
 	{
-		return new StockRow(world, shop, location, stock, stock, 60);
+		return new StockRow(world, shop, location, stock, stock, 60, TestConfig.TUNING);
 	}
 
 	private List<ShopGroup> groups(StockRow... rows)
 	{
-		return ShopGroup.of(Collections.emptyList(), Arrays.asList(rows), suppliers, null);
+		return ShopGroup.of(Collections.emptyList(), Arrays.asList(rows), suppliers, null, TestConfig.TUNING);
 	}
 
 	private static final StockRow PRIF_3 = row(304, PRIF, "Prifddinas", 0);
@@ -66,30 +66,30 @@ public class ShopGroupTest
 		List<ShopGroup> groups = groups(LUNAR_1, PRIF_1, PRIF_2, PRIF_3);
 		assertEquals(PRIF, groups.get(0).getShopName());
 		assertEquals(LUNAR, groups.get(1).getShopName());
-		assertEquals(PRIF, ShopGroup.suggest(groups, true).getShopName());
+		assertEquals(PRIF, ShopGroup.suggest(groups, true, TestConfig.TUNING).getShopName());
 	}
 
 	@Test
 	public void theHighestAverageIsSuggested()
 	{
 		List<ShopGroup> groups = groups(PRIF_1, PRIF_2, PRIF_3, LUNAR_1, row(305, LUNAR, "Lunar Isle", 200), row(306, LUNAR, "Lunar Isle", 30));
-		assertEquals(LUNAR, ShopGroup.suggest(groups, true).getShopName());
-		assertEquals(160, ShopGroup.suggest(groups, true).average());
+		assertEquals(LUNAR, ShopGroup.suggest(groups, true, TestConfig.TUNING).getShopName());
+		assertEquals(160, ShopGroup.suggest(groups, true, TestConfig.TUNING).average());
 	}
 
 	@Test
 	public void nothingIsSuggestedWithoutEnoughWorldsOrStock()
 	{
-		assertTrue(ShopGroup.suggest(groups(PRIF_1, PRIF_2), true) == null);
-		assertTrue(ShopGroup.suggest(groups(row(1, PRIF, "", 0), row(2, PRIF, "", 0), row(3, PRIF, "", 0)), true) == null);
+		assertTrue(ShopGroup.suggest(groups(PRIF_1, PRIF_2), true, TestConfig.TUNING) == null);
+		assertTrue(ShopGroup.suggest(groups(row(1, PRIF, "", 0), row(2, PRIF, "", 0), row(3, PRIF, "", 0)), true, TestConfig.TUNING) == null);
 	}
 
 	@Test
 	public void wildernessShopsAreOnlySuggestedWhenDangerIsAllowed()
 	{
 		List<ShopGroup> groups = groups(row(1, "Battle Runes", "Wilderness", 500), row(2, "Battle Runes", "Wilderness", 500), row(3, "Battle Runes", "Wilderness", 500));
-		assertTrue(ShopGroup.suggest(groups, true) == null);
-		assertEquals("Battle Runes", ShopGroup.suggest(groups, false).getShopName());
+		assertTrue(ShopGroup.suggest(groups, true, TestConfig.TUNING) == null);
+		assertEquals("Battle Runes", ShopGroup.suggest(groups, false, TestConfig.TUNING).getShopName());
 	}
 
 	@Test
@@ -102,14 +102,14 @@ public class ShopGroupTest
 	@Test
 	public void worldsKeepTheirOrderInsideTheShop()
 	{
-		assertEquals(Arrays.asList(PRIF_2, PRIF_1), ShopGroup.of(Arrays.asList(PRIF_2, PRIF_1), Arrays.asList(PRIF_2, LUNAR_1, PRIF_1), suppliers, PRIF).get(0).getWorlds());
+		assertEquals(Arrays.asList(PRIF_2, PRIF_1), ShopGroup.of(Arrays.asList(PRIF_2, PRIF_1), Arrays.asList(PRIF_2, LUNAR_1, PRIF_1), suppliers, PRIF, TestConfig.TUNING).get(0).getWorlds());
 	}
 
 	@Test
 	public void shopsTheWikiDoesNotListAreKept()
 	{
-		StockRow general = new StockRow(301, "Unlisted shop", "", 9, 9, 60);
-		List<ShopGroup> groups = ShopGroup.of(Collections.singletonList(general), Collections.emptyList(), Collections.emptyList(), null);
+		StockRow general = new StockRow(301, "Unlisted shop", "", 9, 9, 60, TestConfig.TUNING);
+		List<ShopGroup> groups = ShopGroup.of(Collections.singletonList(general), Collections.emptyList(), Collections.emptyList(), null, TestConfig.TUNING);
 		assertEquals(1, groups.size());
 		assertTrue(groups.get(0).getSupply() == null);
 	}

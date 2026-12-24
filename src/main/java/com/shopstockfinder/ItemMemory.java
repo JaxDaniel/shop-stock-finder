@@ -15,12 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 class ItemMemory
 {
-	static final int MAX_RECENT = 8;
-	/** The server answers for up to 20 items at once. */
-	static final int MAX_LISTED = 12;
-	static final int MAX_PURCHASES = 8;
-	/** Buying the same item again this soon adds to the earlier purchase. */
-	static final long SAME_TRIP_MILLIS = 10 * 60 * 1000;
+	/** The server refuses to look up more items than this at once. */
+	static final int SERVER_LIMIT = 20;
 
 	private static final String FAVORITES = "favorites";
 	private static final String SHOPPING_LIST = "shoppingList";
@@ -44,19 +40,21 @@ class ItemMemory
 	private final Gson gson;
 	private final Store shared;
 	private final Store account;
+	private final ShopStockConfig config;
 	private final List<ShopCatalog.Item> favorites;
 	private final List<ShopCatalog.Item> shoppingList;
 	private final List<ShopCatalog.Item> recent;
 	private List<Purchase> purchases;
 
-	ItemMemory(Gson gson, Store shared, Store account)
+	ItemMemory(Gson gson, Store shared, Store account, ShopStockConfig config)
 	{
+		this.config = config;
 		this.gson = gson;
 		this.shared = shared;
 		this.account = account;
 		favorites = load(shared, FAVORITES, ITEMS);
 		shoppingList = load(shared, SHOPPING_LIST, ITEMS);
-		trim(shoppingList, MAX_LISTED);
+		trim(shoppingList, SERVER_LIMIT);
 		recent = load(shared, RECENT, ITEMS);
 		loadAccount();
 	}
@@ -93,6 +91,7 @@ class ItemMemory
 	List<ShopCatalog.Item> getRecent()
 	{
 		List<ShopCatalog.Item> result = new ArrayList<>(recent);
+		trim(result, config.maxRecent());
 		result.removeIf(i -> isFavorite(i.getId()));
 		return result;
 	}
@@ -100,7 +99,7 @@ class ItemMemory
 	/** Newest first, one per item. */
 	List<Purchase> getPurchases()
 	{
-		return Collections.unmodifiableList(purchases);
+		return Collections.unmodifiableList(purchases.subList(0, Math.min(purchases.size(), config.maxPurchases())));
 	}
 
 	boolean isFavorite(int itemId)
@@ -127,10 +126,16 @@ class ItemMemory
 		return shoppingList.stream().anyMatch(i -> i.getId() == itemId);
 	}
 
+	/** A list that is already longer, because the setting was lowered, keeps its items. */
+	int maxListed()
+	{
+		return Math.min(SERVER_LIMIT, config.maxListed());
+	}
+
 	/** Adds or removes an item. Does nothing when the list is full. */
 	void toggleListed(ShopCatalog.Item item)
 	{
-		if (!shoppingList.removeIf(i -> i.getId() == item.getId()) && shoppingList.size() < MAX_LISTED)
+		if (!shoppingList.removeIf(i -> i.getId() == item.getId()) && shoppingList.size() < maxListed())
 		{
 			shoppingList.add(item);
 		}
@@ -147,7 +152,7 @@ class ItemMemory
 	{
 		recent.removeIf(i -> i.getId() == item.getId());
 		recent.add(0, item);
-		trim(recent, MAX_RECENT);
+		trim(recent, config.maxRecent());
 		shared.set(RECENT, gson.toJson(recent));
 	}
 
@@ -165,14 +170,14 @@ class ItemMemory
 		{
 			purchases.remove(last);
 			if (last.getWorld() == purchase.getWorld() && Objects.equals(last.getShopName(), purchase.getShopName())
-				&& purchase.getTime() - last.getTime() <= SAME_TRIP_MILLIS)
+				&& purchase.getTime() - last.getTime() <= config.sameTripMinutes() * 60_000L)
 			{
 				entry = new Purchase(purchase.getItemId(), purchase.getItemName(), last.getQuantity() + purchase.getQuantity(),
 					purchase.getShopName(), purchase.getWorld(), purchase.getTime());
 			}
 		}
 		purchases.add(0, entry);
-		trim(purchases, MAX_PURCHASES);
+		trim(purchases, config.maxPurchases());
 		account.set(PURCHASES, gson.toJson(purchases));
 	}
 

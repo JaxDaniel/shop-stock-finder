@@ -62,9 +62,12 @@ public class ShopStockPlugin extends Plugin
 		WorldType.QUEST_SPEEDRUNNING, WorldType.FRESH_START_WORLD, WorldType.LAST_MAN_STANDING, WorldType.PVP_ARENA);
 
 	/** Settings that need a new lookup. The panel handles its own filters. */
-	private static final Set<String> LOOKUP_SETTINGS = Set.of("shareStock", "maxAge", "serverUrl");
+	private static final Set<String> LOOKUP_SETTINGS = Set.of("shareStock", "maxAge", "serverUrl", "restockPercent", "trustHours");
 
-	private static final int MAX_HOP_ATTEMPTS = 3;
+	/** Settings that only change what is drawn. */
+	private static final Set<String> DISPLAY_SETTINGS = Set.of(
+		"worldsPerShop", "maxWorlds", "maxRecent", "maxPurchases", "worldsToSuggest", "maxListed");
+
 	private static final int SAVE_DELAY_MILLIS = 1000;
 
 	@Inject
@@ -150,7 +153,7 @@ public class ShopStockPlugin extends Plugin
 			{
 				configManager.setRSProfileConfiguration(ShopStockConfig.GROUP, key, value);
 			}
-		});
+		}, config);
 		panel = new ShopStockPanel(catalog, memory, stockClient, config, itemManager, worldService, this::requestHop);
 		BufferedImage icon = ImageUtil.loadImageResource(ShopStockPlugin.class, "icon.png");
 		navigationButton = NavigationButton.builder()
@@ -282,7 +285,7 @@ public class ShopStockPlugin extends Plugin
 		world = client.getWorld();
 		normalWorld = Collections.disjoint(client.getWorldType(), SEPARATE_GAMES);
 		title = readTitle();
-		if (capture.tick(client.getTickCount(), shownItems()))
+		if (capture.tick(client.getTickCount(), shownItems(), StockEstimate.ticks(config.updateSeconds())))
 		{
 			report();
 		}
@@ -300,6 +303,11 @@ public class ShopStockPlugin extends Plugin
 		{
 			ShopStockPanel target = panel;
 			SwingUtilities.invokeLater(target::refresh);
+		}
+		else if (DISPLAY_SETTINGS.contains(event.getKey()))
+		{
+			ShopStockPanel target = panel;
+			SwingUtilities.invokeLater(target::settingsChanged);
 		}
 	}
 
@@ -421,7 +429,7 @@ public class ShopStockPlugin extends Plugin
 			client.hopToWorld(hopTarget);
 			hopTarget = null;
 		}
-		else if (hopAttempts++ < MAX_HOP_ATTEMPTS)
+		else if (hopAttempts++ < config.hopAttempts())
 		{
 			client.openWorldHopper();
 		}
