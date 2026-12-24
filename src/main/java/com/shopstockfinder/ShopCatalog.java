@@ -1,0 +1,209 @@
+package com.shopstockfinder;
+
+import com.google.gson.Gson;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.Value;
+
+/** Shops, their usual stock and restock times, bundled from the OSRS Wiki by tools/build-catalog.mjs. */
+class ShopCatalog
+{
+	private static class Data
+	{
+		private List<String> currencies;
+		private Map<Integer, String> items;
+		private List<Shop> shops;
+	}
+
+	static class Shop
+	{
+		private String name;
+		private List<String> titles;
+		private String location;
+		private boolean members;
+		private List<int[]> items;
+
+		String getName()
+		{
+			return name;
+		}
+
+		String getLocation()
+		{
+			return location;
+		}
+
+		boolean isMembers()
+		{
+			return members;
+		}
+
+		/** {item id, usual stock or -1, restock ticks or 0, value or -1, price multiplier, price delta, currency}, or null. */
+		private int[] line(int itemId)
+		{
+			for (int[] line : items)
+			{
+				if (line[0] == itemId)
+				{
+					return line;
+				}
+			}
+			return null;
+		}
+	}
+
+	@Value
+	static class Item
+	{
+		int id;
+		String name;
+	}
+
+	@Value
+	static class Supply
+	{
+		Shop shop;
+		int baseStock;
+		int restockTicks;
+		int value;
+		int multiplier;
+		int delta;
+		String currency;
+
+		/** Price of the next item when the shop holds this many, or -1 when not known. Prices rise as stock drops. */
+		int priceAt(int stock)
+		{
+			if (value < 0)
+			{
+				return -1;
+			}
+			long missing = baseStock < 0 ? 0 : (long) baseStock - stock;
+			long permille = Math.max(MIN_PERMILLE, multiplier + delta * missing);
+			return (int) Math.min(Integer.MAX_VALUE, Math.max(1, value * permille / 1000));
+		}
+	}
+
+	private static final int MIN_PERMILLE = 100;
+
+	private final Data data;
+	private final Map<String, Shop> byName = new HashMap<>();
+	private final Map<String, List<Shop>> byTitle = new HashMap<>();
+
+	private ShopCatalog(Data data)
+	{
+		this.data = data;
+		for (Shop shop : data.shops)
+		{
+			byName.put(shop.name, shop);
+			for (String title : shop.titles)
+			{
+				byTitle.computeIfAbsent(normalize(title), k -> new ArrayList<>()).add(shop);
+			}
+		}
+	}
+
+	static ShopCatalog load(Gson gson) throws IOException
+	{
+		try (InputStream in = ShopCatalog.class.getResourceAsStream("catalog.json"))
+		{
+			if (in == null)
+			{
+				throw new IOException("catalog.json is missing");
+			}
+			return new ShopCatalog(gson.fromJson(new InputStreamReader(in, StandardCharsets.UTF_8), Data.class));
+		}
+	}
+
+	private static String normalize(String s)
+	{
+		return s.toLowerCase(Locale.ENGLISH).replaceAll("[^a-z0-9]", "");
+	}
+
+	/** Matching items: exact name first, then names that start with the text, then the rest. */
+	List<Item> search(String text, int limit)
+	{
+		String query = text.trim().toLowerCase(Locale.ENGLISH);
+		if (query.isEmpty())
+		{
+			return new ArrayList<>();
+		}
+		return data.items.entrySet().stream()
+			.filter(e -> e.getValue().toLowerCase(Locale.ENGLISH).contains(query))
+			.map(e -> new Item(e.getKey(), e.getValue()))
+			.sorted(Comparator
+				.comparingInt((Item i) ->
+				{
+					String name = i.getName().toLowerCase(Locale.ENGLISH);
+					return name.equals(query) ? 0 : name.startsWith(query) ? 1 : 2;
+				})
+				.thenComparing(Item::getName))
+			.limit(limit)
+			.collect(Collectors.toList());
+	}
+
+	/** Finds the shop for an in-game window title. Shops sharing a title are told apart by what they sell. */
+	Shop identify(String title, Collection<Integer> itemIds)
+	{
+		Shop best = null;
+		long bestShared = 0;
+		boolean tied = false;
+		for (Shop shop : byTitle.getOrDefault(normalize(title), new ArrayList<>()))
+		{
+			long shared = itemIds.stream().filter(id -> shop.line(id) != null).count();
+			if (shared > bestShared)
+			{
+				best = shop;
+				bestShared = shared;
+				tied = false;
+			}
+			else if (shared == bestShared)
+			{
+				tied = true;
+			}
+		}
+		return tied ? null : best;
+	}
+
+	/** Shops that normally sell an item, biggest usual stock first. */
+	List<Supply> suppliers(int itemId)
+	{
+		List<Supply> result = new ArrayList<>();
+		for (Shop shop : data.shops)
+		{
+			int[] line = shop.line(itemId);
+			if (line != null)
+			{
+				result.add(supply(shop, line));
+			}
+		}
+		result.sort(Comparator.comparingInt(Supply::getBaseStock).reversed());
+		return result;
+	}
+
+	Supply supply(String shopName, int itemId)
+	{
+		Shop shop = shopName == null ? null : byName.get(shopName);
+		int[] line = shop == null ? null : shop.line(itemId);
+		return line == null ? null : supply(shop, line);
+	}
+
+	private Supply supply(Shop shop, int[] line)
+	{
+		return new Supply(shop, line[1], line[2], line[3], line[4], line[5], data.currencies.get(line[6]));
+	}
+
+	Shop byName(String shopName)
+	{
+		return shopName == null ? null : byName.get(shopName);
+	}
+}
