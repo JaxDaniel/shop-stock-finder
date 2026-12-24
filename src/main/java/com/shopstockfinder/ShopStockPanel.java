@@ -575,9 +575,12 @@ class ShopStockPanel extends PluginPanel
 		pending = stockClient.find(config.serverUrl(), ids, lookupGroup,
 			sightings -> ifCurrent.accept(() ->
 			{
+				// a made-up report can name a world that does not exist
+				List<StockClient.Sighting> real = sightings.stream()
+					.filter(s -> worldService.getWorlds() == null || world(s.getWorld()) != null).collect(Collectors.toList());
 				Map<Integer, List<StockRow>> result = new HashMap<>();
 				Tuning tuning = Tuning.of(config);
-				ids.forEach(item -> result.put(item, StockRow.from(sightings, item, catalog, config.maxAge() * 3600, tuning)));
+				ids.forEach(item -> result.put(item, StockRow.from(real, item, catalog, config.maxAge() * 3600, tuning)));
 				boolean none = result.values().stream().allMatch(List::isEmpty);
 				show(result, none ? "Nobody has reported this on any world recently." : null);
 			}),

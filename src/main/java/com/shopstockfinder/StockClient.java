@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
@@ -45,8 +46,12 @@ class StockClient
 		private List<Sighting> sightings;
 	}
 
+	/** How long to stop sending reports after the server refuses one. */
+	private static final long PAUSE_NANOS = TimeUnit.MINUTES.toNanos(1);
+
 	private final OkHttpClient http;
 	private final Gson gson;
+	private volatile long refusedAt = System.nanoTime() - PAUSE_NANOS;
 
 	@Inject
 	StockClient(OkHttpClient http, Gson gson)
@@ -58,7 +63,7 @@ class StockClient
 	void submit(String server, ShopReport report, String shopName, Runnable onSaved)
 	{
 		HttpUrl url = endpoint(server, "reports");
-		if (url == null)
+		if (url == null || System.nanoTime() - refusedAt < PAUSE_NANOS)
 		{
 			return;
 		}
@@ -87,6 +92,10 @@ class StockClient
 					if (!r.isSuccessful())
 					{
 						log.debug("Stock server rejected a report: {}", r.code());
+						if (r.code() == 429 || r.code() >= 500)
+						{
+							refusedAt = System.nanoTime();
+						}
 						return;
 					}
 				}

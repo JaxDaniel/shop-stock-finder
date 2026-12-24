@@ -25,7 +25,8 @@ recent searches. These stay in your RuneLite settings and are never sent to the 
 
 Sharing is off until you turn on "Share and look up stock". While it is on, opening a shop sends the world, the shop,
 its stock and your account type (main, ironman, ultimate or group), because those can have separate stock. Your name
-is never sent. As with any website, the server can see your IP address. Deadman, league, beta and other separate
+is never sent. As with any website, the server can see your IP address. It does not store it, but keeps
+a scrambled code of your network for about a day to stop abuse. Deadman, league, beta and other separate
 worlds are never reported.
 
 ## Good to know
