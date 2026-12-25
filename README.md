@@ -40,7 +40,8 @@ Your name is never sent. Your favorites, purchases and recent searches are kept 
 uploaded, though opening an item from them looks that item up.
 
 As with any website, the server can see your IP address. It does not store it, but keeps a scrambled code of your network
-for about a day to stop abuse. Sightings are deleted after about a day. Shops on Deadman, league, beta and other separate
+to stop abuse. Both that code and the sightings are deleted within about 30 hours, though the host's automatic backups
+keep them for up to 7 more days. Shops on Deadman, league, beta and other separate
 worlds are never shared.
 
 ## Credits

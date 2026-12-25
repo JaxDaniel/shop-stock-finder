@@ -60,7 +60,8 @@ class StockClient
 	@Inject
 	StockClient(OkHttpClient http, Gson gson)
 	{
-		this.http = http;
+		// the server never redirects, so following one could only lead somewhere unintended
+		this.http = http.newBuilder().followRedirects(false).build();
 		this.gson = gson;
 	}
 
