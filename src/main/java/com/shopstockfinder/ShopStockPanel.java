@@ -68,7 +68,7 @@ class ShopStockPanel extends PluginPanel
 	private final ShopStockConfig config;
 	private final ItemManager itemManager;
 	private final WorldService worldService;
-	private final IntConsumer hopper;
+	private final IntConsumer hopCopier;
 
 	private final IconTextField search = new IconTextField();
 	private final JPanel results = new JPanel();
@@ -94,13 +94,14 @@ class ShopStockPanel extends PluginPanel
 	private final Set<String> expandedShops = new HashSet<>();
 	private String visitedShop;
 	private int totalLevel;
+	private int freeTotalLevel;
 	/** Sightings by item id, or null when not known. */
 	private Map<Integer, List<StockRow>> found;
 	private JPanel minimumRow;
 	private String message;
 
 	ShopStockPanel(ShopCatalog catalog, ItemMemory memory, StockClient stockClient, ShopStockConfig config, ItemManager itemManager, WorldService worldService,
-		IntConsumer hopper)
+		IntConsumer hopCopier)
 	{
 		this.catalog = catalog;
 		this.memory = memory;
@@ -108,7 +109,7 @@ class ShopStockPanel extends PluginPanel
 		this.config = config;
 		this.itemManager = itemManager;
 		this.worldService = worldService;
-		this.hopper = hopper;
+		this.hopCopier = hopCopier;
 
 		setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 		setLayout(new BorderLayout(0, 8));
@@ -130,10 +131,7 @@ class ShopStockPanel extends PluginPanel
 
 	private void buildFilters()
 	{
-		viewBox.setSelectedItem(config.viewMode());
-		sortBox.setSelectedItem(config.sortOrder());
-		minimumBox.setValue(Math.max(0, config.minimumStock()));
-		dangerousBox.setSelected(config.hideDangerous());
+		readFilters();
 		dangerousBox.setFont(FontManager.getRunescapeSmallFont());
 		dangerousBox.setOpaque(false);
 		sortBox.setToolTipText("Best bet weighs the stock seen, likely restocking and how old the sighting is");
@@ -162,6 +160,16 @@ class ShopStockPanel extends PluginPanel
 		filters.add(dangerousBox);
 	}
 
+	private void readFilters()
+	{
+		updatingFilters = true;
+		viewBox.setSelectedItem(config.viewMode());
+		sortBox.setSelectedItem(config.sortOrder());
+		minimumBox.setValue(Math.max(0, config.minimumStock()));
+		dangerousBox.setSelected(config.hideDangerous());
+		updatingFilters = false;
+	}
+
 	private void filterChanged(Runnable save)
 	{
 		if (!updatingFilters)
@@ -178,7 +186,7 @@ class ShopStockPanel extends PluginPanel
 	}
 
 	/**
-	 * A world's flag and label, then a globe that hops there. The whole group is clickable.
+	 * A world's flag and label, then a globe that copies the command to hop there. The whole group is clickable.
 	 * Dangerous worlds cannot be clicked, to rule out misclicks.
 	 */
 	private JComponent worldLink(JLabel label, int id)
@@ -199,7 +207,7 @@ class ShopStockPanel extends PluginPanel
 
 		label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
 		panel.add(new JLabel(WorldIcons.HOP));
-		panel.setToolTipText("Click to hop to world " + id);
+		panel.setToolTipText("Click to copy \"::hop " + id + "\", the game's command to go there");
 		panel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		Color normal = label.getForeground();
 		panel.addMouseListener(new MouseAdapter()
@@ -207,10 +215,9 @@ class ShopStockPanel extends PluginPanel
 			@Override
 			public void mousePressed(MouseEvent e)
 			{
-				// a double click must not ask for a second hop
 				if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 1)
 				{
-					hopper.accept(id);
+					hopCopier.accept(id);
 				}
 			}
 
@@ -234,8 +241,8 @@ class ShopStockPanel extends PluginPanel
 		return id != currentWorld && !worldInfo(id).isDangerous();
 	}
 
-	/** Double-clicking the row hops too, as in the World Hopper. */
-	private void hopOnDoubleClick(JPanel row, int id)
+	/** Double-clicking the row does the same, as in the World Hopper. */
+	private void copyOnDoubleClick(JPanel row, int id)
 	{
 		if (!canHop(id))
 		{
@@ -248,17 +255,18 @@ class ShopStockPanel extends PluginPanel
 			{
 				if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2)
 				{
-					hopper.accept(id);
+					hopCopier.accept(id);
 				}
 			}
 		});
 	}
 
-	void setAccount(AccountGroup group, int totalLevel)
+	void setAccount(AccountGroup group, int totalLevel, int freeTotalLevel)
 	{
 		boolean newGroup = this.group != group;
 		this.group = group;
 		this.totalLevel = totalLevel;
+		this.freeTotalLevel = freeTotalLevel;
 		if (newGroup)
 		{
 			// another account type sees different stock
@@ -298,7 +306,8 @@ class ShopStockPanel extends PluginPanel
 
 	void shutDown()
 	{
-		SwingUtilities.invokeLater(this::cancelPending);
+		// also forgets the item, so that nothing can look it up again
+		SwingUtilities.invokeLater(this::leave);
 	}
 
 	private void cancelPending()
@@ -349,6 +358,20 @@ class ShopStockPanel extends PluginPanel
 	void accountChanged()
 	{
 		memory.loadAccount();
+		memoryChanged();
+	}
+
+	void profileChanged()
+	{
+		memory.loadShared();
+		memory.loadAccount();
+		readFilters();
+		if (listOpen)
+		{
+			// the list itself is another one now
+			openList();
+			return;
+		}
 		memoryChanged();
 	}
 
@@ -575,16 +598,17 @@ class ShopStockPanel extends PluginPanel
 		pending = stockClient.find(config.serverUrl(), ids, lookupGroup,
 			sightings -> ifCurrent.accept(() ->
 			{
-				// a made-up report can name a world that does not exist
+				// a made-up report can name a world that does not exist, or one that is a separate game
 				List<StockClient.Sighting> real = sightings.stream()
-					.filter(s -> worldService.getWorlds() == null || world(s.getWorld()) != null).collect(Collectors.toList());
+					.filter(s -> worldService.getWorlds() == null || world(s.getWorld()) != null && !worldInfo(s.getWorld()).isSeparateGame())
+					.collect(Collectors.toList());
 				Map<Integer, List<StockRow>> result = new HashMap<>();
 				Tuning tuning = Tuning.of(config);
 				ids.forEach(item -> result.put(item, StockRow.from(real, item, catalog, config.maxAge() * 3600, tuning)));
 				boolean none = result.values().stream().allMatch(List::isEmpty);
 				show(result, none ? "Nobody has reported this on any world recently." : null);
 			}),
-			() -> ifCurrent.accept(() -> show(null, "The stock server could not be reached.")));
+			() -> ifCurrent.accept(() -> show(found, "The stock server did not answer. Try again in a minute.")));
 	}
 
 	/** Fills the place filter with every shop that sells something wanted, keeping the choice if it is still there. */
@@ -899,13 +923,13 @@ class ShopStockPanel extends PluginPanel
 			panel.add(line(text(item.getName(), ColorScheme.LIGHT_GRAY_COLOR), value));
 		}
 		panel.add(text(StockEstimate.age(row.getAgeSeconds()), ColorScheme.LIGHT_GRAY_COLOR));
-		hopOnDoubleClick(panel, row.getWorld());
+		copyOnDoubleClick(panel, row.getWorld());
 		return fit(panel);
 	}
 
 	private ResultFilter filter(String shop, int minimum)
 	{
-		return new ResultFilter((SortOrder) sortBox.getSelectedItem(), shop, minimum, dangerousBox.isSelected(), totalLevel);
+		return new ResultFilter((SortOrder) sortBox.getSelectedItem(), shop, minimum, dangerousBox.isSelected(), totalLevel, freeTotalLevel);
 	}
 
 	private World world(int id)
@@ -1104,7 +1128,7 @@ class ShopStockPanel extends PluginPanel
 		{
 			panel.add(text(now, ColorScheme.LIGHT_GRAY_COLOR));
 		}
-		hopOnDoubleClick(panel, row.getWorld());
+		copyOnDoubleClick(panel, row.getWorld());
 		return fit(panel);
 	}
 

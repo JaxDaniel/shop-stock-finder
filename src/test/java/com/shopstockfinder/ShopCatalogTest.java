@@ -9,6 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import org.junit.Before;
+import static org.junit.Assert.assertFalse;
 import org.junit.Test;
 
 public class ShopCatalogTest
@@ -92,5 +93,14 @@ public class ShopCatalogTest
 		assertEquals(7, StockEstimate.bestCase(7, -1, 30, 9000));
 		assertEquals(7, StockEstimate.bestCase(7, 250, 0, 9000));
 		assertEquals("1h 5m ago", StockEstimate.age(3900));
+	}
+
+	@Test
+	public void wildernessShopsAreRecognisedByNameOrPlace()
+	{
+		assertTrue(ShopCatalog.isWilderness("Battle Runes", "Wilderness"));
+		assertTrue(ShopCatalog.isWilderness("Lundail's Arena-side Rune Shop.", "Mage Arena"));
+		assertTrue(ShopCatalog.isWilderness("Simon's Wilderness Cape Shop.", "Chaos Temple"));
+		assertFalse(ShopCatalog.isWilderness("Bandit Bargains", "Bandit Camp"));
 	}
 }

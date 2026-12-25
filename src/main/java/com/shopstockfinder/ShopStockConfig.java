@@ -15,7 +15,7 @@ public interface ShopStockConfig extends Config
 	@ConfigItem(
 		keyName = "shareStock",
 		name = "Share and look up stock",
-		description = "Sends the stock of shops you open (world, shop, items and account type, never your name) and shows what others have seen",
+		description = "Sends the stock of shops you open (world, shop, items and account type) and the items you look up. Never your name. Shows what others have seen",
 		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers",
 		position = 1
 	)
@@ -218,19 +218,6 @@ public interface ShopStockConfig extends Config
 	default int sameTripMinutes()
 	{
 		return 10;
-	}
-
-	@Range(min = 1, max = 10)
-	@ConfigItem(
-		keyName = "hopAttempts",
-		name = "World switcher tries",
-		description = "Times to try opening the world switcher before giving up on a hop",
-		position = 5,
-		section = ADVANCED
-	)
-	default int hopAttempts()
-	{
-		return 3;
 	}
 
 	// The rest are chosen in the side panel itself, so the settings page does not repeat them.

@@ -184,4 +184,18 @@ public class ItemMemoryTest
 		assertTrue(open().getFavorites().isEmpty());
 		assertTrue(open().getRecent().isEmpty());
 	}
+
+	@Test
+	public void anotherProfileKeepsItsOwnLists()
+	{
+		ItemMemory memory = open();
+		memory.toggleFavorite(BLOOD);
+		memory.toggleListed(BLOOD);
+		// RuneLite now reads and writes the other profile
+		shared.values.clear();
+		shared.set(ItemMemory.FAVORITES, "[{\"id\":560,\"name\":\"Death rune\"}]");
+		memory.loadShared();
+		assertEquals(Collections.singletonList(560), ids(memory.getFavorites()));
+		assertTrue(memory.getShoppingList().isEmpty());
+	}
 }

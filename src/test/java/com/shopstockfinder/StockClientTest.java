@@ -2,6 +2,7 @@ package com.shopstockfinder;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
@@ -16,6 +17,8 @@ import org.junit.Test;
 
 public class StockClientTest
 {
+	private static volatile String userAgent;
+
 	@Test
 	public void onlyEncryptedOrLocalServersAreUsed()
 	{
@@ -27,11 +30,12 @@ public class StockClientTest
 	}
 
 	@Test
-	public void normalAnswersAreRead() throws Exception
+	public void unusableSightingsAreDropped() throws Exception
 	{
-		List<StockClient.Sighting> found = ask("");
+		List<StockClient.Sighting> found = ask("null,{\"item\":565,\"qty\":-1},");
 		assertEquals(1, found.size());
 		assertEquals(12, found.get(0).getQty());
+		assertTrue(userAgent.contains("Shop-Stock-Finder"));
 	}
 
 	@Test
@@ -50,6 +54,7 @@ public class StockClientTest
 		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
 		server.createContext("/", exchange ->
 		{
+			userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
 			exchange.sendResponseHeaders(200, answer.length);
 			exchange.getResponseBody().write(answer);
 			exchange.close();

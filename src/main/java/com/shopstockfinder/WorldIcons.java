@@ -10,7 +10,7 @@ import net.runelite.client.util.ImageUtil;
 import net.runelite.http.api.worlds.World;
 import net.runelite.http.api.worlds.WorldRegion;
 
-/** The globe and flags from RuneLite's World Hopper, so that hopping looks the way players expect. */
+/** The globe and flags from RuneLite's World Hopper, so that worlds look the way players expect. */
 final class WorldIcons
 {
 	static final Icon HOP = new ImageIcon(ImageUtil.resizeImage(ImageUtil.loadImageResource(WorldHopperPlugin.class, "icon.png"), 18, 18));

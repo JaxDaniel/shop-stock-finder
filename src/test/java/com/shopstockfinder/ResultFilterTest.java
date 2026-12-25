@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import net.runelite.http.api.worlds.World;
 import net.runelite.http.api.worlds.WorldType;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
@@ -21,9 +22,9 @@ public class ResultFilterTest
 
 	private static List<Integer> worlds(SortOrder order, String shop, int minimum, boolean hideDangerous, int total)
 	{
-		return new ResultFilter(order, shop, minimum, hideDangerous, total)
+		return new ResultFilter(order, shop, minimum, hideDangerous, total, 700)
 			.apply(Arrays.asList(EMPTY, OLD_FULL, PVP, RESTOCKING, FRESH, TOTAL), id -> id == 305
-				? new WorldInfo("PvP", true, 0) : id == 306 ? new WorldInfo("2200 total", false, 2200) : WorldInfo.UNKNOWN)
+				? new WorldInfo("PvP", true, false, true, 0) : id == 306 ? new WorldInfo("2200 total", false, false, true, 2200) : WorldInfo.UNKNOWN)
 			.stream().map(StockRow::getWorld).collect(Collectors.toList());
 	}
 
@@ -65,5 +66,21 @@ public class ResultFilterTest
 		assertEquals("2350+", total.getNote());
 		assertTrue(WorldInfo.of(World.builder().id(474).activity("High Risk World")
 			.types(EnumSet.of(WorldType.MEMBERS, WorldType.HIGH_RISK)).build()).isDangerous());
+	}
+
+	@Test
+	public void freeWorldsCountOnlyFreeSkills()
+	{
+		List<StockRow> rows = Arrays.asList(FRESH);
+		ResultFilter filter = new ResultFilter(SortOrder.BEST, null, 0, true, 800, 600);
+		assertTrue(filter.apply(rows, id -> new WorldInfo("750+", false, false, false, 750)).isEmpty());
+		assertEquals(rows, filter.apply(rows, id -> new WorldInfo("750+", false, false, true, 750)));
+	}
+
+	@Test
+	public void separateGamesAreRecognised()
+	{
+		assertTrue(WorldInfo.of(World.builder().id(345).types(EnumSet.of(WorldType.MEMBERS, WorldType.DEADMAN)).build()).isSeparateGame());
+		assertFalse(WorldInfo.of(World.builder().id(512).types(EnumSet.of(WorldType.MEMBERS)).build()).isSeparateGame());
 	}
 }

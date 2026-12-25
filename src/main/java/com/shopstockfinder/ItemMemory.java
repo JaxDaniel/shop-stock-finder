@@ -18,8 +18,8 @@ class ItemMemory
 	/** The server refuses to look up more items than this at once. */
 	static final int SERVER_LIMIT = 20;
 
-	private static final String FAVORITES = "favorites";
-	private static final String SHOPPING_LIST = "shoppingList";
+	static final String FAVORITES = "favorites";
+	static final String SHOPPING_LIST = "shoppingList";
 	private static final String RECENT = "recentSearches";
 	private static final String PURCHASES = "purchases";
 	private static final Type ITEMS = new TypeToken<List<ShopCatalog.Item>>()
@@ -41,9 +41,9 @@ class ItemMemory
 	private final Store shared;
 	private final Store account;
 	private final ShopStockConfig config;
-	private final List<ShopCatalog.Item> favorites;
-	private final List<ShopCatalog.Item> shoppingList;
-	private final List<ShopCatalog.Item> recent;
+	private List<ShopCatalog.Item> favorites;
+	private List<ShopCatalog.Item> shoppingList;
+	private List<ShopCatalog.Item> recent;
 	private List<Purchase> purchases;
 
 	ItemMemory(Gson gson, Store shared, Store account, ShopStockConfig config)
@@ -52,11 +52,17 @@ class ItemMemory
 		this.gson = gson;
 		this.shared = shared;
 		this.account = account;
+		loadShared();
+		loadAccount();
+	}
+
+	/** Call after switching RuneLite profile. */
+	void loadShared()
+	{
 		favorites = load(shared, FAVORITES, ITEMS);
 		shoppingList = load(shared, SHOPPING_LIST, ITEMS);
 		trim(shoppingList, SERVER_LIMIT);
 		recent = load(shared, RECENT, ITEMS);
-		loadAccount();
 	}
 
 	/** Call after switching account. */

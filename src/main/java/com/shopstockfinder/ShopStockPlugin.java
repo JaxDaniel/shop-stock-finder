@@ -2,6 +2,8 @@ package com.shopstockfinder;
 
 import com.google.gson.Gson;
 import com.google.inject.Provides;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.Collections;
@@ -13,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +24,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
-import net.runelite.api.World;
+import net.runelite.api.Skill;
 import net.runelite.api.WorldType;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
@@ -36,6 +39,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.WorldService;
@@ -45,8 +49,6 @@ import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.Text;
-import net.runelite.client.util.WorldUtil;
-import net.runelite.http.api.worlds.WorldResult;
 
 @Slf4j
 @PluginDescriptor(
@@ -67,6 +69,14 @@ public class ShopStockPlugin extends Plugin
 	/** Settings that only change what is drawn. */
 	private static final Set<String> DISPLAY_SETTINGS = Set.of(
 		"worldsPerShop", "maxWorlds", "maxRecent", "maxPurchases", "worldsToSuggest", "maxListed");
+
+	/** Saved right away, since losing them would be the most annoying. */
+	private static final Set<String> HAND_MADE = Set.of(ItemMemory.FAVORITES, ItemMemory.SHOPPING_LIST);
+
+	/** Free worlds count only these towards their total level requirement. */
+	private static final Set<Skill> FREE_SKILLS = EnumSet.of(
+		Skill.ATTACK, Skill.STRENGTH, Skill.DEFENCE, Skill.RANGED, Skill.PRAYER, Skill.MAGIC, Skill.HITPOINTS, Skill.RUNECRAFT,
+		Skill.CRAFTING, Skill.MINING, Skill.SMITHING, Skill.FISHING, Skill.COOKING, Skill.FIREMAKING, Skill.WOODCUTTING);
 
 	private static final int SAVE_DELAY_MILLIS = 1000;
 
@@ -109,10 +119,8 @@ public class ShopStockPlugin extends Plugin
 	private NavigationButton navigationButton;
 	private AccountGroup group;
 	private int totalLevel;
+	private int freeTotalLevel;
 	private int currentWorld;
-	/** Set only by the player clicking a world, and used once. */
-	private World hopTarget;
-	private int hopAttempts;
 	private int world;
 	private boolean normalWorld;
 	private String title;
@@ -154,7 +162,7 @@ public class ShopStockPlugin extends Plugin
 				configManager.setRSProfileConfiguration(ShopStockConfig.GROUP, key, value);
 			}
 		}, config);
-		panel = new ShopStockPanel(catalog, memory, stockClient, config, itemManager, worldService, this::requestHop);
+		panel = new ShopStockPanel(catalog, memory, stockClient, config, itemManager, worldService, this::copyHop);
 		BufferedImage icon = ImageUtil.loadImageResource(ShopStockPlugin.class, "icon.png");
 		navigationButton = NavigationButton.builder()
 			.tooltip("Shop Stock Finder")
@@ -165,6 +173,7 @@ public class ShopStockPlugin extends Plugin
 		clientToolbar.addNavigation(navigationButton);
 		group = null;
 		totalLevel = 0;
+		freeTotalLevel = 0;
 		currentWorld = 0;
 	}
 
@@ -185,7 +194,6 @@ public class ShopStockPlugin extends Plugin
 		{
 			capture.closed();
 			purchases.closed();
-			hopTarget = null;
 		});
 		panel = null;
 		navigationButton = null;
@@ -245,10 +253,6 @@ public class ShopStockPlugin extends Plugin
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		GameState state = event.getGameState();
-		if (state != GameState.LOGGED_IN && state != GameState.LOADING)
-		{
-			hopTarget = null;
-		}
 		if (state == GameState.HOPPING || state == GameState.LOGIN_SCREEN || state == GameState.CONNECTION_LOST)
 		{
 			// uses the world remembered while the shop was open, not the one being joined
@@ -263,21 +267,20 @@ public class ShopStockPlugin extends Plugin
 	{
 		AccountGroup current = AccountGroup.fromVarbit(client.getVarbitValue(VarbitID.IRONMAN));
 		int total = client.getTotalLevel();
-		if (current != group || total != totalLevel)
+		int freeTotal = FREE_SKILLS.stream().mapToInt(client::getRealSkillLevel).sum();
+		if (current != group || total != totalLevel || freeTotal != freeTotalLevel)
 		{
 			group = current;
 			totalLevel = total;
-			ShopStockPanel target = panel;
-			SwingUtilities.invokeLater(() -> target.setAccount(current, total));
+			freeTotalLevel = freeTotal;
+			onPanel(p -> p.setAccount(current, total, freeTotal));
 		}
 		if (client.getWorld() != currentWorld)
 		{
 			currentWorld = client.getWorld();
 			int here = currentWorld;
-			ShopStockPanel target = panel;
-			SwingUtilities.invokeLater(() -> target.setCurrentWorld(here));
+			onPanel(p -> p.setCurrentWorld(here));
 		}
-		continueHop();
 		if (!capture.isOpen())
 		{
 			return;
@@ -298,24 +301,43 @@ public class ShopStockPlugin extends Plugin
 		{
 			return;
 		}
-		saveSoon();
+		if (HAND_MADE.contains(event.getKey()))
+		{
+			saveSoon();
+		}
 		if (LOOKUP_SETTINGS.contains(event.getKey()))
 		{
-			ShopStockPanel target = panel;
-			SwingUtilities.invokeLater(target::refresh);
+			onPanel(ShopStockPanel::refresh);
 		}
 		else if (DISPLAY_SETTINGS.contains(event.getKey()))
 		{
-			ShopStockPanel target = panel;
-			SwingUtilities.invokeLater(target::settingsChanged);
+			onPanel(ShopStockPanel::settingsChanged);
 		}
 	}
 
 	@Subscribe
 	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
 	{
-		ShopStockPanel target = panel;
-		SwingUtilities.invokeLater(target::accountChanged);
+		onPanel(ShopStockPanel::accountChanged);
+	}
+
+	/** Another profile has its own favorites, lists and filters. */
+	@Subscribe
+	public void onProfileChanged(ProfileChanged event)
+	{
+		onPanel(ShopStockPanel::profileChanged);
+	}
+
+	/** Runs on the Swing thread, unless the plugin has been turned off by then. */
+	private void onPanel(Consumer<ShopStockPanel> update)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (panel != null)
+			{
+				update.accept(panel);
+			}
+		});
 	}
 
 	/** The inventory with noted items counted as their normal version. */
@@ -356,12 +378,11 @@ public class ShopStockPlugin extends Plugin
 		String windowTitle = title == null ? "" : title;
 		ShopCatalog.Shop shop = catalog.identify(windowTitle, stock);
 		String shopName = shop == null ? windowTitle : shop.getName();
-		ShopStockPanel target = panel;
 		bought.forEach((id, quantity) ->
 		{
 			Purchase purchase = new Purchase(id, itemManager.getItemComposition(id).getName(), quantity, shopName, client.getWorld(),
 				System.currentTimeMillis());
-			SwingUtilities.invokeLater(() -> target.bought(purchase));
+			onPanel(p -> p.bought(purchase));
 		});
 	}
 
@@ -384,65 +405,18 @@ public class ShopStockPlugin extends Plugin
 		}
 	}
 
-	private void requestHop(int worldId)
+	/** Copies the game's own hop command. The player does the hopping. */
+	private void copyHop(int worldId)
 	{
+		String command = "::hop " + worldId;
+		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(command), null);
 		clientThread.invoke(() ->
 		{
-			WorldResult worlds = worldService.getWorlds();
-			net.runelite.http.api.worlds.World found = worlds == null ? null : worlds.findWorld(worldId);
-			if (hopTarget != null || found == null || worldId == client.getWorld() || WorldInfo.of(found).isDangerous())
+			if (client.getGameState() == GameState.LOGGED_IN)
 			{
-				return;
-			}
-			World target = client.createWorld();
-			target.setActivity(found.getActivity());
-			target.setAddress(found.getAddress());
-			target.setId(found.getId());
-			target.setPlayerCount(found.getPlayers());
-			if (found.getRegion() != null)
-			{
-				target.setLocation(found.getRegion().getId());
-			}
-			target.setTypes(WorldUtil.toWorldTypes(found.getTypes()));
-			if (client.getGameState() == GameState.LOGIN_SCREEN)
-			{
-				client.changeWorld(target);
-			}
-			else if (client.getGameState() == GameState.LOGGED_IN)
-			{
-				message("Hopping to world " + worldId + "...");
-				hopTarget = target;
-				hopAttempts = 0;
+				client.addChatMessage(ChatMessageType.CONSOLE, "", "Type " + command + " in the chat to hop there. It has been copied.", null);
 			}
 		});
-	}
-
-	/** The game's world switcher has to be open before it accepts a hop, which can take a tick or two. */
-	private void continueHop()
-	{
-		if (hopTarget == null)
-		{
-			return;
-		}
-		if (client.getWidget(InterfaceID.Worldswitcher.BUTTONS) != null)
-		{
-			client.hopToWorld(hopTarget);
-			hopTarget = null;
-		}
-		else if (hopAttempts++ < config.hopAttempts())
-		{
-			client.openWorldHopper();
-		}
-		else
-		{
-			hopTarget = null;
-			message("Could not open the world switcher. Finish what you are doing and try again.");
-		}
-	}
-
-	private void message(String text)
-	{
-		client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", text, null);
 	}
 
 	private Set<Integer> shownItems()
@@ -494,10 +468,9 @@ public class ShopStockPlugin extends Plugin
 		capture.markReported(client.getTickCount());
 		String windowTitle = title == null ? "" : title;
 		ShopCatalog.Shop shop = catalog.identify(windowTitle, stock.keySet());
-		ShopStockPanel target = panel;
 		if (shop != null)
 		{
-			SwingUtilities.invokeLater(() -> target.visited(shop.getName()));
+			onPanel(p -> p.visited(shop.getName()));
 		}
 		if (!config.shareStock() || group == null || !normalWorld)
 		{
@@ -512,6 +485,6 @@ public class ShopStockPlugin extends Plugin
 			return;
 		}
 		stockClient.submit(config.serverUrl(), report, shop.getName(),
-			() -> SwingUtilities.invokeLater(target::refresh));
+			() -> onPanel(ShopStockPanel::refresh));
 	}
 }

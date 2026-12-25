@@ -20,6 +20,8 @@ class ResultFilter
 	boolean hideDangerous;
 	/** The player's total level, or 0 when not known. */
 	int totalLevel;
+	/** The same, counting only skills that free worlds have. */
+	int freeTotalLevel;
 
 	List<StockRow> apply(Collection<StockRow> rows, IntFunction<WorldInfo> worlds)
 	{
@@ -29,7 +31,8 @@ class ResultFilter
 			.filter(r ->
 			{
 				WorldInfo world = worlds.apply(r.getWorld());
-				return !(hideDangerous && world.isDangerous()) && (totalLevel <= 0 || world.getRequiredTotal() <= totalLevel);
+				int total = world.isMembers() ? totalLevel : freeTotalLevel;
+				return !(hideDangerous && world.isDangerous()) && (total <= 0 || world.getRequiredTotal() <= total);
 			})
 			.sorted(order.comparator())
 			.collect(Collectors.toList());

@@ -30,7 +30,6 @@ class ShopCatalog
 		private String name;
 		private List<String> titles;
 		private String location;
-		private boolean members;
 		private List<int[]> items;
 
 		String getName()
@@ -41,11 +40,6 @@ class ShopCatalog
 		String getLocation()
 		{
 			return location;
-		}
-
-		boolean isMembers()
-		{
-			return members;
 		}
 
 		/** {item id, usual stock or -1, restock ticks or 0, value or -1, price multiplier, price delta, currency}, or null. */
@@ -195,6 +189,12 @@ class ShopCatalog
 		Shop shop = shopName == null ? null : byName.get(shopName);
 		int[] line = shop == null ? null : shop.line(itemId);
 		return line == null ? null : supply(shop, line);
+	}
+
+	/** Whether getting to a shop means going into the Wilderness. The wiki names the nearest landmark for some. */
+	static boolean isWilderness(String shopName, String location)
+	{
+		return location.contains("Wilderness") || location.equals("Mage Arena") || shopName.contains("Wilderness Cape Shop");
 	}
 
 	private Supply supply(Shop shop, int[] line)

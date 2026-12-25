@@ -51,6 +51,8 @@ class StockClient
 	/** Many times the largest real answer. Keeps a faulty server from filling the client's memory. */
 	private static final long MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
+	private static final String USER_AGENT = "Shop-Stock-Finder (https://github.com/JaxDaniel/shop-stock-finder)";
+
 	private final OkHttpClient http;
 	private final Gson gson;
 	private volatile long refusedAt = System.nanoTime() - PAUSE_NANOS;
@@ -77,7 +79,7 @@ class StockClient
 		body.put("name", shopName);
 		body.put("items", items);
 
-		Request request = new Request.Builder().url(url).post(RequestBody.create(JSON, gson.toJson(body))).build();
+		Request request = request(url).post(RequestBody.create(JSON, gson.toJson(body))).build();
 		http.newCall(request).enqueue(new Callback()
 		{
 			@Override
@@ -120,7 +122,7 @@ class StockClient
 			.addQueryParameter("item", itemIds.stream().map(String::valueOf).collect(Collectors.joining(",")))
 			.addQueryParameter("group", group.getKey())
 			.build();
-		Call call = http.newCall(new Request.Builder().url(url).build());
+		Call call = http.newCall(request(url).build());
 		call.enqueue(new Callback()
 		{
 			@Override
@@ -143,7 +145,8 @@ class StockClient
 					{
 						// a longer answer is cut off, and is then unreadable
 						StockResponse parsed = gson.fromJson(r.peekBody(MAX_ANSWER_BYTES).string(), StockResponse.class);
-						sightings = parsed == null ? null : parsed.sightings;
+						sightings = parsed == null || parsed.sightings == null ? null : parsed.sightings.stream()
+							.filter(s -> s != null && s.qty >= 0 && s.ageSeconds >= 0).collect(Collectors.toList());
 					}
 				}
 				catch (IOException | JsonParseException e)
@@ -161,6 +164,11 @@ class StockClient
 			}
 		});
 		return call;
+	}
+
+	private static Request.Builder request(HttpUrl url)
+	{
+		return new Request.Builder().url(url).header("User-Agent", USER_AGENT);
 	}
 
 	/** Null when the address is invalid or not encrypted. Only a server on this computer may go without encryption. */

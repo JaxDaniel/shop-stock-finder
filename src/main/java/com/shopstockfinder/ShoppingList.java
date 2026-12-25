@@ -112,7 +112,7 @@ class ShoppingList
 			List<ShopCatalog.Supply> all = catalog.suppliers(item.getId());
 			suppliers.put(item.getId(), all);
 			List<ShopCatalog.Supply> safe = all.stream()
-				.filter(s -> !avoidWilderness || !isWilderness(s.getShop().getLocation())).collect(Collectors.toList());
+				.filter(s -> !avoidWilderness || !ShopCatalog.isWilderness(s.getShop().getName(), s.getShop().getLocation())).collect(Collectors.toList());
 			fullStock.put(item.getId(), (safe.isEmpty() ? all : safe).stream()
 				.mapToInt(ShopCatalog.Supply::getBaseStock).max().orElse(0));
 		}
@@ -121,11 +121,6 @@ class ShoppingList
 	private boolean hasEnoughWorlds(Place place)
 	{
 		return place.worlds.size() >= tuning.getWorldsToSuggest();
-	}
-
-	private static boolean isWilderness(String location)
-	{
-		return location.contains("Wilderness");
 	}
 
 	private double share(int itemId, int amount)
@@ -202,7 +197,7 @@ class ShoppingList
 	{
 		return places.stream()
 			.filter(p -> hasEnoughWorlds(p) && p.averageShare() > 0)
-			.filter(p -> !avoidWilderness || !isWilderness(p.location))
+			.filter(p -> !avoidWilderness || !ShopCatalog.isWilderness(p.shopName, p.location))
 			.max(Comparator.comparingDouble(Place::averageShare))
 			.orElse(null);
 	}

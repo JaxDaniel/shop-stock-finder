@@ -47,7 +47,7 @@ class ShopGroup
 	{
 		return groups.stream()
 			.filter(g -> g.supply != null && g.hasEnoughWorlds(tuning) && g.average() > 0)
-			.filter(g -> !avoidWilderness || !g.location.contains("Wilderness"))
+			.filter(g -> !avoidWilderness || !ShopCatalog.isWilderness(g.shopName, g.location))
 			.max(Comparator.comparingInt(ShopGroup::average))
 			.orElse(null);
 	}
