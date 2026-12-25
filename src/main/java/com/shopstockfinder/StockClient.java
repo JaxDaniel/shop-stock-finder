@@ -23,7 +23,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Talks to the stock server. Every call is asynchronous. */
 @Slf4j
@@ -48,6 +47,9 @@ class StockClient
 
 	/** How long to stop sending reports after the server refuses one. */
 	private static final long PAUSE_NANOS = TimeUnit.MINUTES.toNanos(1);
+
+	/** Many times the largest real answer. Keeps a faulty server from filling the client's memory. */
+	private static final long MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 	private final OkHttpClient http;
 	private final Gson gson;
@@ -135,15 +137,16 @@ class StockClient
 			public void onResponse(Call call, Response response)
 			{
 				List<Sighting> sightings = null;
-				try (Response r = response; ResponseBody body = r.body())
+				try (Response r = response)
 				{
-					if (r.isSuccessful() && body != null)
+					if (r.isSuccessful())
 					{
-						StockResponse parsed = gson.fromJson(body.charStream(), StockResponse.class);
+						// a longer answer is cut off, and is then unreadable
+						StockResponse parsed = gson.fromJson(r.peekBody(MAX_ANSWER_BYTES).string(), StockResponse.class);
 						sightings = parsed == null ? null : parsed.sightings;
 					}
 				}
-				catch (JsonParseException e)
+				catch (IOException | JsonParseException e)
 				{
 					log.debug("Unreadable answer from the stock server", e);
 				}
@@ -160,10 +163,12 @@ class StockClient
 		return call;
 	}
 
+	/** Null when the address is invalid or not encrypted. Only a server on this computer may go without encryption. */
 	@Nullable
-	private static HttpUrl endpoint(String server, String name)
+	static HttpUrl endpoint(String server, String name)
 	{
 		HttpUrl base = HttpUrl.parse(server.trim());
-		return base == null ? null : base.newBuilder().addPathSegments("v1/" + name).build();
+		boolean safe = base != null && (base.isHttps() || base.host().equals("127.0.0.1") || base.host().equals("localhost"));
+		return !safe ? null : base.newBuilder().addPathSegments("v1/" + name).build();
 	}
 }

@@ -170,7 +170,7 @@ public interface ShopStockConfig extends Config
 	@ConfigItem(
 		keyName = "serverUrl",
 		name = "Server address",
-		description = "The stock server to use",
+		description = "The stock server to use. Must start with https:// unless it runs on this computer",
 		position = 1,
 		section = ADVANCED
 	)
