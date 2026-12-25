@@ -89,12 +89,31 @@ for (const line of lines) {
   if (!prev || (next[1] >= 0 && next[1] < prev[1])) shop.items.set(id, next);
 }
 
+// Players with 99 in the skill whose cape a shop sells get their own copy of the shop, and another once they also have a
+// second 99. Stock is not shared between the copies, so each is listed as a shop of its own.
+const CAPE_SKILLS = {Fletching: 'FLETCHING', Magic: 'MAGIC', Ranging: 'RANGED', Runecraft: 'RUNECRAFT', Thieving: 'THIEVING'};
+function copies(shop) {
+  const lines = [...shop.items.values()];
+  const cape = lines.find(([id]) => itemNames.get(id).endsWith(' cape') && lines.some(([other]) => itemNames.get(other) === `${itemNames.get(id)}(t)`));
+  if (!cape) return [{...shop, items: lines}];
+  const name = itemNames.get(cape[0]);
+  const trimmed = lines.find(([id]) => itemNames.get(id) === `${name}(t)`);
+  const skill = CAPE_SKILLS[name.replace(/ cape$/, '')];
+  if (!skill) throw new Error(`unknown skillcape: ${name}`);
+  const shared = lines.filter(l => l !== cape && l !== trimmed);
+  return [
+    {...shop, items: shared, skill, copy: 'REGULAR'},
+    {...shop, name: `${shop.name} (${name})`, items: [...shared, cape], skill, copy: 'CAPE'},
+    {...shop, name: `${shop.name} (${name}(t))`, items: [...shared, trimmed], skill, copy: 'TRIMMED'},
+  ];
+}
+
 const out = {
   source: 'Old School RuneScape Wiki (oldschool.runescape.wiki), CC BY-NC-SA 3.0',
   currencies,
   items: Object.fromEntries([...itemNames].sort((a, b) => a[0] - b[0])),
-  shops: [...shops.values()].filter(s => s.items.size).map(s => ({
-    name: s.name, titles: [...s.titles], location: s.location, members: s.members, items: [...s.items.values()],
+  shops: [...shops.values()].filter(s => s.items.size).flatMap(copies).map(s => ({
+    name: s.name, titles: [...s.titles], location: s.location, members: s.members, skill: s.skill, copy: s.copy, items: s.items,
   })).sort((a, b) => a.name.localeCompare(b.name)),
 };
 const dest = join(dirname(fileURLToPath(import.meta.url)), '../src/main/resources/com/shopstockfinder/catalog.json');

@@ -14,9 +14,9 @@ public class ShopGroupTest
 {
 	private static final String PRIF = "Amlodd's Magical Supplies";
 	private static final String LUNAR = "Baba Yaga's Magic Shop.";
-	private static final StockRow PRIF_1 = new StockRow(301, PRIF, "Prifddinas", 120, 120, 60, TestConfig.TUNING);
-	private static final StockRow PRIF_2 = new StockRow(302, PRIF, "Prifddinas", 150, 150, 60, TestConfig.TUNING);
-	private static final StockRow LUNAR_1 = new StockRow(303, LUNAR, "Lunar Isle", 250, 250, 60, TestConfig.TUNING);
+	private static final StockRow PRIF_1 = new StockRow(301, PRIF, "Prifddinas", 120, 120, 60, TestConfig.TUNING, false);
+	private static final StockRow PRIF_2 = new StockRow(302, PRIF, "Prifddinas", 150, 150, 60, TestConfig.TUNING, false);
+	private static final StockRow LUNAR_1 = new StockRow(303, LUNAR, "Lunar Isle", 250, 250, 60, TestConfig.TUNING, false);
 	private List<ShopCatalog.Supply> suppliers;
 
 	@Before
@@ -32,7 +32,7 @@ public class ShopGroupTest
 
 	private static StockRow row(int world, String shop, String location, int stock)
 	{
-		return new StockRow(world, shop, location, stock, stock, 60, TestConfig.TUNING);
+		return new StockRow(world, shop, location, stock, stock, 60, TestConfig.TUNING, false);
 	}
 
 	private List<ShopGroup> groups(StockRow... rows)
@@ -108,7 +108,7 @@ public class ShopGroupTest
 	@Test
 	public void shopsTheWikiDoesNotListAreKept()
 	{
-		StockRow general = new StockRow(301, "Unlisted shop", "", 9, 9, 60, TestConfig.TUNING);
+		StockRow general = new StockRow(301, "Unlisted shop", "", 9, 9, 60, TestConfig.TUNING, false);
 		List<ShopGroup> groups = ShopGroup.of(Collections.singletonList(general), Collections.emptyList(), Collections.emptyList(), null, TestConfig.TUNING);
 		assertEquals(1, groups.size());
 		assertTrue(groups.get(0).getSupply() == null);

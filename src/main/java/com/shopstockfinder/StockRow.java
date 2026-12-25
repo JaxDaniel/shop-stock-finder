@@ -15,10 +15,16 @@ class StockRow
 	int bestCase;
 	int ageSeconds;
 	Tuning tuning;
+	/** Holds more than usual, which ironmen cannot buy from until the extra is gone. */
+	boolean overstocked;
 
-	/** What was seen plus part of what could have restocked, since somebody may have bought some since. */
+	/** What can probably be bought: what was seen plus part of what could have restocked, since somebody may have bought some since. */
 	int likely()
 	{
+		if (overstocked)
+		{
+			return 0;
+		}
 		return bestCase > seen ? seen + (int) ((long) (bestCase - seen) * tuning.getRestockPercent() / 100) : bestCase;
 	}
 
@@ -28,12 +34,13 @@ class StockRow
 		return likely() * tuning.trust(ageSeconds);
 	}
 
-	static List<StockRow> from(List<StockClient.Sighting> sightings, int itemId, ShopCatalog catalog, int maxAgeSeconds, Tuning tuning)
+	static List<StockRow> from(List<StockClient.Sighting> sightings, int itemId, ShopCatalog catalog, int maxAgeSeconds, Tuning tuning,
+		AccountGroup group)
 	{
 		List<StockRow> rows = new ArrayList<>();
 		for (StockClient.Sighting s : sightings)
 		{
-			if (s.getItem() != itemId || s.getAgeSeconds() > maxAgeSeconds)
+			if (s.getItem() != itemId || s.getAgeSeconds() > maxAgeSeconds || !catalog.isUsable(s.getName()))
 			{
 				continue;
 			}
@@ -42,8 +49,9 @@ class StockRow
 			int bestCase = supply == null
 				? s.getQty()
 				: StockEstimate.bestCase(s.getQty(), supply.getBaseStock(), supply.getRestockTicks(), s.getAgeSeconds());
+			boolean overstocked = group != AccountGroup.MAIN && supply != null && supply.getBaseStock() >= 0 && bestCase > supply.getBaseStock();
 			rows.add(new StockRow(s.getWorld(), shop == null ? "Unlisted shop" : shop.getName(),
-				shop == null ? "" : shop.getLocation(), s.getQty(), bestCase, s.getAgeSeconds(), tuning));
+				shop == null ? "" : shop.getLocation(), s.getQty(), bestCase, s.getAgeSeconds(), tuning, overstocked));
 		}
 		return rows;
 	}

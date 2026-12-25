@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 public enum SortOrder
 {
 	BEST("Best bet", Comparator.comparingDouble(StockRow::score).reversed()),
-	MOST("Most seen", Comparator.comparingInt(StockRow::getSeen).reversed()),
+	MOST("Most seen", Comparator.comparingInt((StockRow r) -> r.isOverstocked() ? 0 : r.getSeen()).reversed()),
 	NEWEST("Newest", Comparator.comparingInt(StockRow::getAgeSeconds));
 
 	private final String label;

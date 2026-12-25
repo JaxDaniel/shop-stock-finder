@@ -8,12 +8,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Value;
+import net.runelite.api.Skill;
 
 /** Shops, their usual stock and restock times, bundled from the OSRS Wiki by tools/build-catalog.mjs. */
 class ShopCatalog
@@ -25,12 +28,26 @@ class ShopCatalog
 		private List<Shop> shops;
 	}
 
+	/**
+	 * Some shops sell the cape for 99 in a skill. Players with that level get their own copy of the shop, and a different
+	 * one once they have a second 99. The copies look alike, but do not share stock.
+	 */
+	enum Copy
+	{
+		REGULAR,
+		CAPE,
+		TRIMMED
+	}
+
 	static class Shop
 	{
 		private String name;
 		private List<String> titles;
 		private String location;
 		private List<int[]> items;
+		/** The skill whose cape is sold here, or null for ordinary shops. */
+		private Skill skill;
+		private Copy copy;
 
 		String getName()
 		{
@@ -40,6 +57,11 @@ class ShopCatalog
 		String getLocation()
 		{
 			return location;
+		}
+
+		private boolean isFor(Set<Skill> mastered)
+		{
+			return skill == null || copy == (!mastered.contains(skill) ? Copy.REGULAR : mastered.size() == 1 ? Copy.CAPE : Copy.TRIMMED);
 		}
 
 		/** {item id, usual stock or -1, restock ticks or 0, value or -1, price multiplier, price delta, currency}, or null. */
@@ -92,6 +114,8 @@ class ShopCatalog
 	private final Data data;
 	private final Map<String, Shop> byName = new HashMap<>();
 	private final Map<String, List<Shop>> byTitle = new HashMap<>();
+	/** Only used on the Swing thread. */
+	private Set<Skill> mastered = EnumSet.noneOf(Skill.class);
 
 	private ShopCatalog(Data data)
 	{
@@ -145,22 +169,29 @@ class ShopCatalog
 			.collect(Collectors.toList());
 	}
 
-	/** Finds the shop for an in-game window title. Shops sharing a title are told apart by what they sell. */
+	/**
+	 * Finds the shop for an in-game window title. Shops sharing a title are told apart by what they sell, and then by
+	 * what is missing, since a shop shows everything it normally sells even when it has run out. Items that players sold
+	 * to the shop say nothing about which one it is.
+	 */
 	Shop identify(String title, Collection<Integer> itemIds)
 	{
 		Shop best = null;
 		long bestShared = 0;
+		long bestMissing = 0;
 		boolean tied = false;
 		for (Shop shop : byTitle.getOrDefault(normalize(title), new ArrayList<>()))
 		{
 			long shared = itemIds.stream().filter(id -> shop.line(id) != null).count();
-			if (shared > bestShared)
+			long missing = shop.items.size() - shared;
+			if (shared > bestShared || shared > 0 && shared == bestShared && missing < bestMissing)
 			{
 				best = shop;
 				bestShared = shared;
+				bestMissing = missing;
 				tied = false;
 			}
-			else if (shared == bestShared)
+			else if (shared == bestShared && missing == bestMissing)
 			{
 				tied = true;
 			}
@@ -168,14 +199,14 @@ class ShopCatalog
 		return tied ? null : best;
 	}
 
-	/** Shops that normally sell an item, biggest usual stock first. */
+	/** Shops this player can use that normally sell an item, biggest usual stock first. */
 	List<Supply> suppliers(int itemId)
 	{
 		List<Supply> result = new ArrayList<>();
 		for (Shop shop : data.shops)
 		{
 			int[] line = shop.line(itemId);
-			if (line != null)
+			if (line != null && shop.isFor(mastered))
 			{
 				result.add(supply(shop, line));
 			}
@@ -200,6 +231,19 @@ class ShopCatalog
 	private Supply supply(Shop shop, int[] line)
 	{
 		return new Supply(shop, line[1], line[2], line[3], line[4], line[5], data.currencies.get(line[6]));
+	}
+
+	/** The skills in which the player has reached 99, which decide the copy of a skillcape shop that they get. */
+	void setMastered(Set<Skill> skills)
+	{
+		mastered = skills;
+	}
+
+	/** False for the copies of a shop that other players get. Shops that are not in the catalog are assumed usable. */
+	boolean isUsable(String shopName)
+	{
+		Shop shop = byName(shopName);
+		return shop == null || shop.isFor(mastered);
 	}
 
 	Shop byName(String shopName)

@@ -74,10 +74,10 @@ public class ShopStockConfigTest
 	@Test
 	public void theRankingSettingsAreUsed()
 	{
-		StockRow cautious = new StockRow(301, "Prif", "", 100, 200, 3600, new Tuning(0, 1, 3));
+		StockRow cautious = new StockRow(301, "Prif", "", 100, 200, 3600, new Tuning(0, 1, 3), false);
 		assertEquals(100, cautious.likely());
 		assertEquals(50, cautious.score(), 0.001);
-		assertEquals(200, new StockRow(301, "Prif", "", 100, 200, 3600, new Tuning(100, 1, 3)).likely());
+		assertEquals(200, new StockRow(301, "Prif", "", 100, 200, 3600, new Tuning(100, 1, 3), false).likely());
 		assertEquals(17, StockEstimate.ticks(10));
 	}
 

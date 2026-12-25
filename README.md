@@ -25,6 +25,11 @@ Every shop you open is added for everyone else, so results get better as more pe
 - "Best bet" is the stock seen plus half of what could have restocked since, and counts half as much for every two hours
   of age. You can change these numbers in the settings.
 - Prices are per item at that stock level, since shops charge more as they run low.
+- Ironmen cannot buy an item while the shop holds more of it than usual, so for them such worlds are marked
+  "overstocked" and count as empty until the extra should be gone.
+- Five shops sell the cape for 99 in a skill. Players with that level get their own copy of the shop, with separate stock,
+  and another copy once they have a second 99. You only see the copy that your levels give you.
+- Only items a shop normally stocks are listed, not other things that players sold to it.
 - Sightings come from other players and cannot be verified, so one may be wrong or out of date.
 
 ## What is shared
@@ -33,7 +38,8 @@ Nothing is sent while **Share and look up stock** is off. While it is on, the pl
 run by RuneLite or Jagex:
 
 - **When you open a shop:** the world, the shop, its stock, and your account type (main, ironman, ultimate or group),
-  because account types can have separate stock.
+  because account types can have separate stock. In the five shops that sell a skillcape, the shop also shows whether you
+  have 99 in that skill, and a second 99.
 - **When you look up an item or open the shopping list:** which items, and your account type.
 
 Your name is never sent. Your favorites, purchases and recent searches are kept in your RuneLite settings and are not

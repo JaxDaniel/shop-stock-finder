@@ -21,6 +21,7 @@ import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.Experience;
 import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
@@ -119,6 +120,8 @@ public class ShopStockPlugin extends Plugin
 	private NavigationButton navigationButton;
 	private AccountGroup group;
 	private int totalLevel;
+	/** Skills at 99, which decide the copy of a skillcape shop the player gets. */
+	private Set<Skill> mastered = Collections.emptySet();
 	private int freeTotalLevel;
 	private int currentWorld;
 	private int world;
@@ -173,6 +176,7 @@ public class ShopStockPlugin extends Plugin
 		clientToolbar.addNavigation(navigationButton);
 		group = null;
 		totalLevel = 0;
+		mastered = Collections.emptySet();
 		freeTotalLevel = 0;
 		currentWorld = 0;
 	}
@@ -268,12 +272,21 @@ public class ShopStockPlugin extends Plugin
 		AccountGroup current = AccountGroup.fromVarbit(client.getVarbitValue(VarbitID.IRONMAN));
 		int total = client.getTotalLevel();
 		int freeTotal = FREE_SKILLS.stream().mapToInt(client::getRealSkillLevel).sum();
-		if (current != group || total != totalLevel || freeTotal != freeTotalLevel)
+		Set<Skill> maxed = EnumSet.noneOf(Skill.class);
+		for (Skill skill : Skill.values())
+		{
+			if (client.getRealSkillLevel(skill) >= Experience.MAX_REAL_LEVEL)
+			{
+				maxed.add(skill);
+			}
+		}
+		if (current != group || total != totalLevel || freeTotal != freeTotalLevel || !maxed.equals(mastered))
 		{
 			group = current;
 			totalLevel = total;
+			mastered = maxed;
 			freeTotalLevel = freeTotal;
-			onPanel(p -> p.setAccount(current, total, freeTotal));
+			onPanel(p -> p.setAccount(current, total, freeTotal, maxed));
 		}
 		if (client.getWorld() != currentWorld)
 		{

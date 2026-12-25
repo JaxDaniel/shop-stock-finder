@@ -31,6 +31,7 @@ import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import lombok.Value;
+import net.runelite.api.Skill;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.WorldService;
 import net.runelite.client.ui.ColorScheme;
@@ -47,6 +48,8 @@ import okhttp3.Call;
 /** Search box, then saved items; or for a chosen item or the shopping list, the shops that sell it and their worlds. Swing thread only. */
 class ShopStockPanel extends PluginPanel
 {
+	private static final String OVERSTOCKED = "Ironmen can't buy an item while the shop holds more of it than usual";
+
 	/** A line in the shop filter, location first. */
 	@Value
 	private static class ShopChoice
@@ -73,6 +76,7 @@ class ShopStockPanel extends PluginPanel
 	private final IconTextField search = new IconTextField();
 	private final JPanel results = new JPanel();
 	private AccountGroup group;
+	private Set<Skill> mastered = Collections.emptySet();
 	/** The item being looked at, or null. */
 	private ShopCatalog.Item selected;
 	/** Whether the shopping list is being looked at instead. */
@@ -261,16 +265,22 @@ class ShopStockPanel extends PluginPanel
 		});
 	}
 
-	void setAccount(AccountGroup group, int totalLevel, int freeTotalLevel)
+	void setAccount(AccountGroup group, int totalLevel, int freeTotalLevel, Set<Skill> mastered)
 	{
-		boolean newGroup = this.group != group;
+		boolean newStock = this.group != group || !this.mastered.equals(mastered);
+		this.mastered = mastered;
+		catalog.setMastered(mastered);
 		this.group = group;
 		this.totalLevel = totalLevel;
 		this.freeTotalLevel = freeTotalLevel;
-		if (newGroup)
+		if (newStock)
 		{
-			// another account type sees different stock
+			// another account type sees different stock, and so do players with a skillcape in the shop that sells it
 			found = null;
+			if (isLookingUp())
+			{
+				listShops();
+			}
 			refresh();
 		}
 		else
@@ -604,7 +614,7 @@ class ShopStockPanel extends PluginPanel
 					.collect(Collectors.toList());
 				Map<Integer, List<StockRow>> result = new HashMap<>();
 				Tuning tuning = Tuning.of(config);
-				ids.forEach(item -> result.put(item, StockRow.from(real, item, catalog, config.maxAge() * 3600, tuning)));
+				ids.forEach(item -> result.put(item, StockRow.from(real, item, catalog, config.maxAge() * 3600, tuning, lookupGroup)));
 				boolean none = result.values().stream().allMatch(List::isEmpty);
 				show(result, none ? "Nobody has reported this on any world recently." : null);
 			}),
@@ -917,9 +927,10 @@ class ShopStockPanel extends PluginPanel
 			}
 			int likely = stock.likely();
 			String amount = (likely == stock.getSeen() ? "" : "~") + QuantityFormatter.formatNumber(likely);
-			JLabel value = text(likely == 0 ? "none" : amountAt(amount, supply, supply == null ? -1 : supply.priceAt(likely)),
+			JLabel value = text(stock.isOverstocked() ? "overstocked" : likely == 0 ? "none" : amountAt(amount, supply, supply == null ? -1 : supply.priceAt(likely)),
 				likely == 0 ? ColorScheme.PROGRESS_ERROR_COLOR : Color.WHITE);
-			value.setToolTipText(QuantityFormatter.formatNumber(stock.getSeen()) + " seen " + StockEstimate.age(stock.getAgeSeconds()));
+			value.setToolTipText(QuantityFormatter.formatNumber(stock.getSeen()) + " seen " + StockEstimate.age(stock.getAgeSeconds())
+				+ (stock.isOverstocked() ? ". " + OVERSTOCKED : ""));
 			panel.add(line(text(item.getName(), ColorScheme.LIGHT_GRAY_COLOR), value));
 		}
 		panel.add(text(StockEstimate.age(row.getAgeSeconds()), ColorScheme.LIGHT_GRAY_COLOR));
@@ -1104,7 +1115,7 @@ class ShopStockPanel extends PluginPanel
 
 	private JPanel worldRow(StockRow row, boolean showPlace)
 	{
-		Color color = row.getSeen() > 0 ? ColorScheme.PROGRESS_COMPLETE_COLOR
+		Color color = row.isOverstocked() ? ColorScheme.PROGRESS_ERROR_COLOR : row.getSeen() > 0 ? ColorScheme.PROGRESS_COMPLETE_COLOR
 			: row.getBestCase() > 0 ? ColorScheme.PROGRESS_INPROGRESS_COLOR : ColorScheme.PROGRESS_ERROR_COLOR;
 		String now = row.getBestCase() > row.getSeen()
 			? "up to ~" + QuantityFormatter.formatNumber(row.getBestCase()) + " now" : "";
@@ -1127,6 +1138,12 @@ class ShopStockPanel extends PluginPanel
 		if (!now.isEmpty())
 		{
 			panel.add(text(now, ColorScheme.LIGHT_GRAY_COLOR));
+		}
+		if (row.isOverstocked())
+		{
+			JLabel warning = text("Overstocked, can't buy yet", ColorScheme.PROGRESS_ERROR_COLOR);
+			warning.setToolTipText(OVERSTOCKED);
+			panel.add(warning);
 		}
 		copyOnDoubleClick(panel, row.getWorld());
 		return fit(panel);

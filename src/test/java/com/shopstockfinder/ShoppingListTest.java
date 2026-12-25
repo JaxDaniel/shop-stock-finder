@@ -40,7 +40,7 @@ public class ShoppingListTest
 
 	private void saw(int world, String shop, int item, int stock, int age)
 	{
-		rows.merge(item, Collections.singletonList(new StockRow(world, shop, catalog.byName(shop).getLocation(), stock, stock, age, TestConfig.TUNING)),
+		rows.merge(item, Collections.singletonList(new StockRow(world, shop, catalog.byName(shop).getLocation(), stock, stock, age, TestConfig.TUNING, false)),
 			(a, b) -> java.util.stream.Stream.concat(a.stream(), b.stream()).collect(Collectors.toList()));
 	}
 
