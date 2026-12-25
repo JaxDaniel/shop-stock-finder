@@ -168,7 +168,7 @@ public interface ShopStockConfig extends Config
 	String ADVANCED = "advanced";
 
 	@ConfigItem(
-		keyName = "serverUrl",
+		keyName = "stockServer",
 		name = "Server address",
 		description = "The stock server to use. Must start with https:// unless it runs on this computer",
 		position = 1,
@@ -176,7 +176,7 @@ public interface ShopStockConfig extends Config
 	)
 	default String serverUrl()
 	{
-		return "http://127.0.0.1:8787";
+		return "https://shop-stock.shop-stock-finder.workers.dev";
 	}
 
 	@Range(min = 5, max = 60)

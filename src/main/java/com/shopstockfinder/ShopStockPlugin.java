@@ -62,7 +62,7 @@ public class ShopStockPlugin extends Plugin
 		WorldType.QUEST_SPEEDRUNNING, WorldType.FRESH_START_WORLD, WorldType.LAST_MAN_STANDING, WorldType.PVP_ARENA);
 
 	/** Settings that need a new lookup. The panel handles its own filters. */
-	private static final Set<String> LOOKUP_SETTINGS = Set.of("shareStock", "maxAge", "serverUrl", "restockPercent", "trustHours");
+	private static final Set<String> LOOKUP_SETTINGS = Set.of("shareStock", "maxAge", "stockServer", "restockPercent", "trustHours");
 
 	/** Settings that only change what is drawn. */
 	private static final Set<String> DISPLAY_SETTINGS = Set.of(
